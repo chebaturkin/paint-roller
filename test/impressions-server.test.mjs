@@ -19,7 +19,7 @@ const POOR_TRACE = [[0, 0, 60, 0], [10, 10, 60, 80], [20, 20, 60, 80]];
 const PALETTE = 'soot';
 const MINUTE = 60_000;
 
-async function fixture(t, { persistent = false } = {}) {
+async function fixture(t, { persistent = false, botUsername } = {}) {
   let now = Date.UTC(2026, 11, 4, 23, 58);
   let databasePath = ':memory:';
   let directory;
@@ -30,7 +30,7 @@ async function fixture(t, { persistent = false } = {}) {
     databasePath = join(directory, 'store.sqlite');
   }
   const start = async () => {
-    const server = createValikServer({ token: TEST_TOKEN, databasePath, clock: () => now });
+    const server = createValikServer({ token: TEST_TOKEN, databasePath, clock: () => now, botUsername });
     await once(server.listen(0, '127.0.0.1'), 'listening');
     return server;
   };
@@ -111,6 +111,24 @@ test('accepts chosen widths and zero-duration taps without a required wait', asy
     const ticket = await api.action('ink.open', { sheet: LEVEL });
     const completed = await api.action('ink.finish', { ...ticket, trace, palette: PALETTE });
     assert.equal(completed.score, scorePrint(resolveSheet(LEVEL), trace).score);
+  }
+});
+
+test('signed print invitations use the configured Node bot username', async (t) => {
+  const previous = process.env.TELEGRAM_BOT_NAME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TELEGRAM_BOT_NAME;
+    else process.env.TELEGRAM_BOT_NAME = previous;
+  });
+  process.env.TELEGRAM_BOT_NAME = 'FixtureEnvBot';
+
+  for (const [botUsername, name] of [[undefined, 'FixtureEnvBot'], ['FixtureHostBot', 'FixtureHostBot']]) {
+    const api = await fixture(t, { botUsername });
+    const ticket = await api.action('ink.open', { sheet: LEVEL });
+    await api.action('ink.finish', { ...ticket, trace: TRACE, palette: PALETTE });
+    const { code, url } = await api.action('ink.share', ticket);
+    assert.match(code, /^h_[a-f0-9]{24}$/);
+    assert.equal(url, `https://t.me/${name}?startapp=${code}`);
   }
 });
 

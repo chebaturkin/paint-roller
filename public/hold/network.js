@@ -14,9 +14,10 @@ async function unpack(response) {
 }
 
 async function request(path, options) {
+  const url = new URL(path, document.baseURI);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4500);
-  try { return await unpack(await fetch(path, { ...options, signal: controller.signal })); }
+  try { return await unpack(await fetch(url, { ...options, signal: controller.signal })); }
   finally { clearTimeout(timeout); }
 }
 
@@ -28,7 +29,7 @@ export function createPrintNetwork(client, transport) {
     if (!signed) throw withCode('UNAVAILABLE');
     const method = 'ink.' + action;
     if (transport === 'serverless') return telegramCall(client, method, data);
-    return request('/api/action', {
+    return request('api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ initData: client.initData, action: method, data })
@@ -41,11 +42,11 @@ export function createPrintNetwork(client, transport) {
       catch (error) { if (!publicRank || error.code !== 'UNAUTHENTICATED') throw error; }
     }
     if (!publicRank) throw withCode('UNAVAILABLE');
-    return request('/api/leaderboard?' + new URLSearchParams({ sheet }), { cache: 'no-store' });
+    return request('api/leaderboard?' + new URLSearchParams({ sheet }), { cache: 'no-store' });
   }
 
   async function today() {
-    if (publicRank) return request('/api/today', { cache: 'no-store' });
+    if (publicRank) return request('api/today', { cache: 'no-store' });
     return call('today');
   }
 

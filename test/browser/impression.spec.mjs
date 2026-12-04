@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { createValikServer } from '../../server.mjs';
 import { signedTelegram, TEST_TOKEN } from '../fixtures/sign-telegram.mjs';
@@ -51,8 +54,10 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 test('three releases produce a saved print, replay the identical PNG and unlock the next level and ink', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.clock.install();
+  const clockStart = Date.UTC(2026, 2, 30, 12);
+  await page.clock.install({ time: clockStart });
   await page.goto('/');
+  await page.clock.pauseAt(clockStart + 60_000);
   await expect(page.getByRole('heading', { name: 'Три круга' })).toBeVisible();
   await expect(page.locator('#manual')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
@@ -136,6 +141,41 @@ test('keyboard positioning, daily leaf and the shareable offline challenge point
   await expect(page.locator('#daily-title')).toHaveText(day);
 });
 
+test('Telegram Android opens the same print for PNG download in a browser', async ({ page, browser }) => {
+  const mount = await mountPrint();
+  const external = await browser.newPage({ acceptDownloads: true });
+  try {
+    await page.addInitScript(initData => {
+      window.Telegram = { WebApp: {
+        initData, platform: 'android',
+        openLink(url, options) { window.printDownload = { url, options }; }
+      } };
+    }, signedTelegram(8304));
+    await page.goto(mount.url);
+    await manualPrint(page, precise);
+    const png = await page.locator('#save-png').getAttribute('href');
+    await page.getByRole('link', { name: 'Скачать PNG' }).click();
+    const opened = await page.evaluate(() => window.printDownload);
+    expect(opened).toMatchObject({ options: { try_browser: 'chrome' } });
+    const url = new URL(opened.url);
+    expect(url.origin + url.pathname).toBe(mount.url);
+    expect(url.search).toBe('');
+
+    await external.goto(url.href);
+    await state(external, 'result', 3);
+    await expect(external.locator('#comparison')).toBeHidden();
+    const [download] = await Promise.all([
+      external.waitForEvent('download'),
+      external.getByRole('link', { name: 'Скачать PNG' }).click()
+    ]);
+    expect(download.suggestedFilename()).toBe('hold-to-print-l1.png');
+    expect(digest(await readFile(await download.path()))).toBe(digest(Buffer.from(png.split(',')[1], 'base64')));
+  } finally {
+    await external.close();
+    await mount.close();
+  }
+});
+
 test('all six campaign sheets can be finished in sequence and unlock every ink', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
@@ -201,6 +241,27 @@ async function ensureLocalServer() {
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
+async function mountPrint(botUsername) {
+  const game = createValikServer({ token: TEST_TOKEN, botUsername });
+  const prefix = '/print';
+  const host = createServer((request, response) => {
+    if (!request.url.startsWith(prefix + '/')) return response.writeHead(404).end();
+    request.url = request.url.slice(prefix.length);
+    game.emit('request', request, response);
+  });
+  host.once('close', () => game.close());
+  await once(host.listen(0, '127.0.0.1'), 'listening');
+  return {
+    game,
+    url: `http://127.0.0.1:${host.address().port}${prefix}/`,
+    async close() {
+      const closed = once(game, 'close');
+      host.close();
+      await closed;
+    }
+  };
+}
+
 async function telegramContext(page, player, start, bridge) {
   if (bridge) {
     await page.route('**/game/runtime.js', route => route.fulfill({
@@ -231,6 +292,63 @@ async function telegramContext(page, player, start, bridge) {
     } };
   }, { initData: signedTelegram(player, { start }), start });
 }
+
+test('a shared Node listener serves the game, signed invites and public ranking under /print/', async ({ page, browser }) => {
+  const mount = await mountPrint('FixtureHostBot');
+  const visitors = await browser.newContext();
+  try {
+    expect(mount.game.address()).toBeNull();
+    const loaded = new Set();
+    page.on('response', response => {
+      if (response.ok()) loaded.add(new URL(response.url()).pathname);
+    });
+    await telegramContext(page, 8305);
+    await page.goto(mount.url);
+    const assets = ['/print/hold.css', '/print/hold/rules.js', '/print/game/runtime.js',
+      '/print/assets/manrope-cyrillic-wght-normal.woff2'];
+    await expect.poll(() => assets.filter(path => !loaded.has(path))).toEqual([]);
+    const icon = await page.locator('link[rel=icon]').evaluate(link => link.href);
+    expect(new URL(icon).pathname).toBe('/print/assets/mark.png');
+    expect((await page.request.get(icon)).ok()).toBe(true);
+
+    const todayResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/api/today'));
+    await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    const today = await todayResponse;
+    expect(new URL(today.url()).pathname).toBe('/print/api/today');
+    expect(today.ok()).toBe(true);
+    const { sheet } = await today.json();
+    await page.locator('#daily-start').click();
+    const title = await page.locator('#sheet-title').innerText();
+    await manualPrint(page, precise);
+    await expect(page.locator('#remote-status')).toContainText('принят в рейтинг');
+    await page.locator('#challenge').click();
+    await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/t\.me\/FixtureHostBot\?startapp=h_[a-f0-9]{24}$/);
+    const code = new URL(await page.locator('#share-url').inputValue()).searchParams.get('startapp');
+
+    const friend = await visitors.newPage();
+    await telegramContext(friend, 8306, code);
+    await friend.goto(mount.url);
+    await expect(friend.locator('#sheet-kicker')).toContainText('Вызов друга');
+    await expect(friend.locator('#sheet-title')).toHaveText(title);
+    await manualPrint(friend, corners);
+    await expect(friend.locator('#comparison')).toContainText('Вызов подтверждён');
+
+    await page.route('**/print/api/action', route => route.abort());
+    await page.locator('#challenge').click();
+    await expect(page.locator('#share-url')).toHaveValue(/\/print\/\?print=/);
+    const web = await visitors.newPage();
+    await web.goto(await page.locator('#share-url').inputValue());
+    await expect(web.locator('#sheet-kicker')).toContainText('Веб-вызов');
+    await expect(web.locator('#sheet-title')).toHaveText(title);
+    await web.getByRole('button', { name: 'Рейтинг', exact: true }).click();
+    await expect(web.locator('#rank-sheet')).toHaveValue(sheet);
+    await expect(web.locator('#rank-rows li')).toHaveCount(2);
+    expect(mount.game.address()).toBeNull();
+  } finally {
+    await visitors.close();
+    await mount.close();
+  }
+});
 
 test('a signed invite fixes the sheet, records a friend response and ranks both results', async ({ page, browser }) => {
   const { server, url } = await ensureLocalServer();

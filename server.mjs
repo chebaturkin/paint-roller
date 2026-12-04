@@ -66,12 +66,15 @@ async function readJson(request) {
   }
 }
 
-export function createValikServer({ token, databasePath = ':memory:', clock = Date.now } = {}) {
+export function createValikServer({
+  token, databasePath = ':memory:', clock = Date.now,
+  botUsername = process.env.TELEGRAM_BOT_NAME || BOT
+} = {}) {
   if (typeof token !== 'string' || token.length === 0) throw new Error('Для запуска нужен TELEGRAM_BOT_TOKEN.');
   const authenticate = createTelegramAuth(token);
   const db = openStore(databasePath);
-  const referrals = createReferrals(db, { clock, bot: BOT });
-  const impressions = createImpressions(db, { clock, bot: BOT });
+  const referrals = createReferrals(db, { clock, bot: botUsername });
+  const impressions = createImpressions(db, { clock, bot: botUsername });
   const server = createServer({ headersTimeout: 15_000, requestTimeout: 15_000 }, async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');

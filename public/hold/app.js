@@ -623,6 +623,13 @@ function boot() {
   });
   el('replay').addEventListener('click', playReplay);
   el('challenge').addEventListener('click', () => void sharePrint());
+  el('save-png').addEventListener('click', event => {
+    if (!result || telegram?.platform !== 'android' || !telegram.openLink) return;
+    const url = new URL(location.pathname, location.origin);
+    url.hash = new URLSearchParams({ png: writeInvite(result.item) });
+    telegram.openLink(url.href, { try_browser: 'chrome' });
+    event.preventDefault();
+  });
   el('retry-sync').addEventListener('click', () => {
     if (result) result.verification = submit(result);
   });
@@ -688,8 +695,10 @@ function boot() {
   });
 
   const webItem = readInvite(query.get('print'));
+  const downloadItem = readInvite(launch.get('png'));
   if (webItem) invite = { item: webItem, verified: false };
-  prepare(resolveSheet(webItem?.sheet) ?? firstUnfinished(profile));
+  if (downloadItem) openSaved(downloadItem);
+  else prepare(resolveSheet(webItem?.sheet) ?? firstUnfinished(profile));
 
   async function connect() {
     telegram = await connectTelegram({
