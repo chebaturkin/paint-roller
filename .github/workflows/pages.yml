@@ -62,6 +62,10 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, iOS, narrow]
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
@@ -72,7 +76,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:browser -- --workers=3
+      - run: npm run test:browser -- --project "${{ matrix.project }}" --workers=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.project }}
+          path: test-results/
+          if-no-files-found: ignore
   deploy:
     needs: [build, browser]
     runs-on: ubuntu-latest

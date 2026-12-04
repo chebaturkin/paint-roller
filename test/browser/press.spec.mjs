@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { createValikServer } from '../../server.mjs';
 import { signedTelegram, TEST_TOKEN } from '../fixtures/sign-telegram.mjs';
 
+const roundTimeout = 28_000;
+
 async function press(page, type, xFraction = .5) {
   await page.locator('#press').evaluate((canvas, { type, xFraction }) => {
     const rect = canvas.getBoundingClientRect();
@@ -14,16 +16,15 @@ async function press(page, type, xFraction = .5) {
 }
 
 test('prints, exports, shares a seed and rematches in one click', async ({ page }) => {
-  await page.clock.install();
+  test.setTimeout(45_000);
   await page.goto('/?edition=22334400');
+  await page.bringToFront();
   await expect(page.getByRole('heading', { name: 'Веди валик за меткой.' })).toBeVisible();
   const original = await page.locator('#edition-code').textContent();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
   await press(page, 'pointerdown');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
-  await page.clock.runFor(12_300);
-  await page.clock.resume();
-  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'result', { timeout: roundTimeout });
   await expect(page.locator('#impression')).toHaveCSS('animation-duration', '0s');
   expect(Number(await page.locator('#score').textContent())).toBeGreaterThan(10);
   expect(await page.locator('#impression').getAttribute('src')).toMatch(/^data:image\/png/);
@@ -70,7 +71,7 @@ test('stops sampling while hidden and resumes only on demand', async ({ page }) 
 });
 
 test('loads the Telegram edition, respects safe insets and uses the server comparison', async ({ page }) => {
-  await page.clock.install();
+  test.setTimeout(45_000);
   await page.route('**/game/runtime.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const transport = 'serverless';" }));
   const code = 'p_aaaa0000aaaa0000aaaa0000';
   await page.addInitScript(({ code }) => {
@@ -95,6 +96,7 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
     } };
   }, { code });
   await page.goto('/');
+  await page.bringToFront();
   await expect(page.getByText('Один тираж на двоих')).toBeVisible();
   await expect(page.locator('#edition-code')).toHaveText('Лист AABB');
   await expect(page.locator('body')).toHaveCSS('padding-top', '50px');
@@ -105,8 +107,7 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
   await page.evaluate(() => window.valikTest.events.get('activated')());
   await page.getByRole('button', { name: 'Продолжить' }).click();
   await press(page, 'pointerdown');
-  await page.clock.runFor(12_300);
-  await page.clock.resume();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'result', { timeout: roundTimeout });
   await expect(page.getByText('Автор вызова 77 · у тебя 53')).toBeVisible();
   await expect(page.locator('#score')).toHaveText('53');
   await page.getByRole('button', { name: /Вызвать друга/ }).click();
@@ -115,7 +116,7 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
 });
 
 test('shares a plainly marked web demo inside Telegram without making a signed request', async ({ page }) => {
-  await page.clock.install();
+  test.setTimeout(45_000);
   await page.addInitScript(() => {
     window.fixtureServerlessCalls = 0;
     window.Telegram = { WebApp: {
@@ -130,11 +131,10 @@ test('shares a plainly marked web demo inside Telegram without making a signed r
   const requests = [];
   page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/action') requests.push(request.method()); });
   await page.goto('/?edition=22334400');
+  await page.bringToFront();
   await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
   await press(page, 'pointerdown');
-  await page.clock.runFor(12_300);
-  await page.clock.resume();
-  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'result', { timeout: roundTimeout });
   await page.getByRole('button', { name: /Поделиться демо/ }).click();
   await expect(page.getByLabel('Ссылка на тираж в веб-демо')).toBeVisible();
   const link = new URL(await page.locator('#share-url').inputValue());
@@ -149,12 +149,12 @@ test('shares a plainly marked web demo inside Telegram without making a signed r
 });
 
 test('passes an invite between two signed players through the real Node endpoint', async ({ page, browser }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(75_000);
   const server = createValikServer({ token: TEST_TOKEN });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}/`;
   const author = signedTelegram(4001);
-  const guest = await browser.newPage({ viewport: page.viewportSize() ?? undefined });
+  let guest;
   try {
     const calls = [];
     page.on('request', (request) => {
@@ -162,9 +162,10 @@ test('passes an invite between two signed players through the real Node endpoint
     });
     await page.addInitScript((initData) => { window.Telegram = { WebApp: { initData } }; }, author);
     await page.goto(base);
+    await page.bringToFront();
     await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
     await press(page, 'pointerdown');
-    await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible({ timeout: 18_000 });
+    await expect(page.locator('body')).toHaveAttribute('data-state', 'result', { timeout: roundTimeout });
     await page.getByRole('button', { name: /Вызвать друга/ }).click();
     await expect(page.getByLabel('Ссылка на вызов в Telegram')).toBeVisible();
     const link = new URL(await page.locator('#share-url').inputValue());
@@ -175,25 +176,30 @@ test('passes an invite between two signed players through the real Node endpoint
     expect(calls.map(({ action }) => action)).toEqual(['open', 'finish', 'share']);
     expect(calls[0]).toEqual({ initData: author, action: 'open', data: { seed: '50415042' } });
 
+    guest = await browser.newPage({ viewport: page.viewportSize() ?? undefined });
     await guest.addInitScript(({ initData, start }) => {
       window.Telegram = { WebApp: { initData, initDataUnsafe: { start_param: start } } };
     }, { initData: signedTelegram(4002, { start }), start });
     await guest.goto(base);
+    await guest.bringToFront();
     await expect(guest.getByText('Один тираж на двоих')).toBeVisible();
     await expect(guest.locator('#edition-code')).toHaveText(await page.locator('#edition-code').textContent());
     await press(guest, 'pointerdown', .55);
-    await expect(guest.locator('#comparison')).toHaveText(new RegExp(`^Автор вызова ${ownerScore} · у тебя [0-9]+$`), { timeout: 18_000 });
+    await expect(guest.locator('body')).toHaveAttribute('data-state', 'result', { timeout: roundTimeout });
+    await expect(guest.locator('#comparison')).toHaveText(new RegExp(`^Автор вызова ${ownerScore} · у тебя [0-9]+$`));
     const friendScore = Number(await guest.locator('#score').textContent());
+    await page.bringToFront();
     await page.getByRole('button', { name: 'Проверить ответ' }).click();
     await expect(page.locator('#comparison')).toHaveText(`У тебя ${ownerScore} · ответ друга ${friendScore}`);
   } finally {
-    await guest.close();
+    await guest?.close();
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
 test('gives clean-streak feedback only for a matching held stroke', async ({ page }) => {
   await page.goto('/?edition=50415042');
+  await page.bringToFront();
   const feedback = await page.locator('#press').evaluate(async (canvas) => {
     const { createEdition, targetAt } = await import('./game/engine.js');
     const edition = createEdition('50415042');
@@ -203,15 +209,13 @@ test('gives clean-streak feedback only for a matching held stroke', async ({ pag
       clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height * .6
     }));
     dispatch('pointerdown', .1);
-    let next = performance.now() + 1800;
-    while (performance.now() < next) {
+    const position = () => Number(document.getElementById('progress').getAttribute('aria-valuenow'));
+    while (position() < 15 && document.body.dataset.state === 'playing') {
       if (document.body.hasAttribute('data-clean')) return 'spill';
       await new Promise(requestAnimationFrame);
     }
-    next = performance.now() + 3500;
-    while (performance.now() < next) {
-      const progress = Number(document.getElementById('progress').getAttribute('aria-valuenow'));
-      dispatch('pointermove', .1 + .8 * targetAt(edition, Math.floor(progress * 1.2) + 1));
+    while (document.body.dataset.state === 'playing') {
+      dispatch('pointermove', .1 + .8 * targetAt(edition, Math.floor(position() * 1.2) + 1));
       if (document.body.hasAttribute('data-clean')) return document.getElementById('machine-state').textContent;
       await new Promise(requestAnimationFrame);
     }
