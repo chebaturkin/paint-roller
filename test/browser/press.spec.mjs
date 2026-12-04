@@ -22,6 +22,7 @@ test('prints, exports, shares a seed and rematches in one click', async ({ page 
   await press(page, 'pointerdown');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await page.clock.runFor(12_300);
+  await page.clock.resume();
   await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible();
   await expect(page.locator('#impression')).toHaveCSS('animation-duration', '0s');
   expect(Number(await page.locator('#score').textContent())).toBeGreaterThan(10);
@@ -69,6 +70,7 @@ test('stops sampling while hidden and resumes only on demand', async ({ page }) 
 });
 
 test('loads the Telegram edition, respects safe insets and uses the server comparison', async ({ page }) => {
+  await page.clock.install();
   await page.route('**/game/runtime.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const transport = 'serverless';" }));
   const code = 'p_aaaa0000aaaa0000aaaa0000';
   await page.addInitScript(({ code }) => {
@@ -103,7 +105,9 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
   await page.evaluate(() => window.valikTest.events.get('activated')());
   await page.getByRole('button', { name: 'Продолжить' }).click();
   await press(page, 'pointerdown');
-  await expect(page.getByText('Автор вызова 77 · у тебя 53')).toBeVisible({ timeout: 15_000 });
+  await page.clock.runFor(12_300);
+  await page.clock.resume();
+  await expect(page.getByText('Автор вызова 77 · у тебя 53')).toBeVisible();
   await expect(page.locator('#score')).toHaveText('53');
   await page.getByRole('button', { name: /Вызвать друга/ }).click();
   await expect(page.locator('#share-url')).toHaveValue(`https://t.me/PaintRollerBot?startapp=${code}`);
@@ -111,6 +115,7 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
 });
 
 test('shares a plainly marked web demo inside Telegram without making a signed request', async ({ page }) => {
+  await page.clock.install();
   await page.addInitScript(() => {
     window.fixtureServerlessCalls = 0;
     window.Telegram = { WebApp: {
@@ -127,7 +132,9 @@ test('shares a plainly marked web demo inside Telegram without making a signed r
   await page.goto('/?edition=22334400');
   await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
   await press(page, 'pointerdown');
-  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible({ timeout: 17_000 });
+  await page.clock.runFor(12_300);
+  await page.clock.resume();
+  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible();
   await page.getByRole('button', { name: /Поделиться демо/ }).click();
   await expect(page.getByLabel('Ссылка на тираж в веб-демо')).toBeVisible();
   const link = new URL(await page.locator('#share-url').inputValue());
