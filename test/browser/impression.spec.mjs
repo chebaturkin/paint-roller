@@ -141,8 +141,31 @@ test('keyboard positioning, daily leaf and the shareable offline challenge point
   await expect(page.locator('#sheet-title')).toHaveText(title);
   await expect(page.locator('#sheet-kicker')).toContainText('Веб-вызов');
   await state(page, 'ready', 0);
+  await expect(page.locator('#print-pair')).toBeHidden();
   await manualPrint(page, corners);
   await expect(page.locator('#comparison')).toContainText('Веб-вызов');
+  const pair = page.locator('#print-pair');
+  await expect(pair).toBeVisible();
+  await expect(pair.locator('img')).toHaveCount(2);
+  const [before, own] = await pair.locator('img').evaluateAll(async images => {
+    await Promise.all(images.map(image => image.decode()));
+    return images.map(image => {
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 100;
+      const context = sample.getContext('2d');
+      context.drawImage(image, 0, 0, 100, 100);
+      return { src: image.src, corner: context.getImageData(3, 3, 1, 1).data[0] };
+    });
+  });
+  expect(before.corner).toBeGreaterThan(170);
+  expect(own.corner).toBeLessThan(150);
+  expect(own.src).toBe(await page.locator('#save-png').getAttribute('href'));
+  await page.getByRole('button', { name: 'Совместить оттиски' }).click();
+  const divider = page.getByRole('slider', { name: 'Граница сравнения' });
+  await expect(divider).toBeVisible();
+  await divider.press('ArrowRight');
+  await expect(divider).toHaveValue('51');
+  expect(await pixels(page)).toBe(digest(own.src));
   await openSection(page, 'Сегодня');
   await expect(page.locator('#daily-title')).toHaveText(day);
 });
@@ -311,8 +334,10 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await telegramContext(page, 8305);
     await page.goto(mount.url);
     const assets = ['/print/hold.css', '/print/hold/rules.js', '/print/game/runtime.js',
-      '/print/assets/manrope-cyrillic-wght-normal.woff2', '/print/assets/bitter-cyrillic-wght-normal.woff2'];
+      '/print/assets/manrope-cyrillic-wght-normal.woff2'];
     await expect.poll(() => assets.filter(path => !loaded.has(path))).toEqual([]);
+    const latin = new URL('./assets/manrope-latin-wght-normal.woff2', mount.url);
+    expect((await page.request.get(latin.href)).ok()).toBe(true);
     const icon = await page.locator('link[rel=icon]').evaluate(link => link.href);
     expect(new URL(icon).pathname).toBe('/print/assets/hold-mark.png');
     expect((await page.request.get(icon)).ok()).toBe(true);
@@ -326,6 +351,7 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await page.locator('#daily-start').click();
     const title = await page.locator('#sheet-title').innerText();
     await manualPrint(page, precise);
+    const sentScore = await page.locator('#score').innerText();
     await expect(page.locator('#remote-status')).toContainText('принят в рейтинг');
     await page.locator('#challenge').click();
     await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/t\.me\/FixtureHostBot\?startapp=h_[a-f0-9]{24}$/);
@@ -338,6 +364,9 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await expect(friend.locator('#sheet-title')).toHaveText(title);
     await manualPrint(friend, corners);
     await expect(friend.locator('#comparison')).toContainText('Вызов подтверждён');
+    await expect(friend.locator('#print-pair')).toBeVisible();
+    await expect(friend.locator('#pair-friend-score')).toHaveText(sentScore);
+    await expect(friend.locator('#pair-own-score')).toHaveText(await friend.locator('#score').innerText());
 
     await page.route('**/print/api/action', route => route.abort());
     await page.locator('#challenge').click();
@@ -375,10 +404,12 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
     const friend = await friendContext.newPage();
     await telegramContext(friend, 8302, code, true);
     await friend.goto(url);
-    await expect(friend.locator('#sheet-kicker')).toContainText('Вызов друга');
+    await expect(friend.locator('#sheet-kicker')).toHaveText('Вызов друга · 97 из 100');
     await expect(friend.locator('#sheet-title')).toHaveText('Три круга');
     await manualPrint(friend, corners);
     await expect(friend.locator('#comparison')).toContainText('Вызов подтверждён');
+    await expect(friend.locator('#pair-friend-score')).toHaveText('97');
+    await expect(friend.locator('#pair-own-score')).toHaveText('0');
     await expect(friend.locator('#remote-status')).toContainText('принят в рейтинг');
     const calls = await friend.evaluate(() => window.printFixture.calls);
     expect(calls.map(call => call.input.action)).toEqual(['ink.lookup', 'ink.open', 'ink.finish']);

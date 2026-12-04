@@ -36,6 +36,9 @@ function boot() {
   const sectionList = el('print-sections');
   const modesToggle = el('modes-toggle');
   const backToPrint = el('back-to-print');
+  const pairSheets = el('pair-sheets');
+  const pairAlign = el('pair-align');
+  const pairOffset = el('pair-offset');
   const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' });
   const lastPrint = button('Последний оттиск', 'action');
   lastPrint.hidden = true;
@@ -323,10 +326,12 @@ function boot() {
 
   function updateComparison() {
     const box = el('comparison');
+    const pair = el('print-pair');
     const match = inviteOnSheet(run.sheet);
     const past = result?.verified?.comparison;
     if (!result || !match && !past) {
       motion.show(box, false);
+      motion.show(pair, false);
       box.textContent = '';
       return;
     }
@@ -334,6 +339,28 @@ function boot() {
     const label = past ? 'Вызов подтверждён' : match.verified ? 'Вызов друга' : 'Веб-вызов';
     const score = past?.ownerScore ?? match.item.score;
     motion.message(box, `${label} · У друга ${score}, у тебя ${result.item.score}`);
+    if (!match || result.comparedWith === match.item) return;
+    el('pair-friend-print').src = renderer.proof({
+      sheet: run.sheet, trace: match.item.trace, palette: match.item.palette
+    });
+    el('pair-own-print').src = el('save-png').href;
+    el('pair-friend-score').textContent = score;
+    el('pair-own-score').textContent = result.item.score;
+    result.comparedWith = match.item;
+    pairOffset.value = '50';
+    moveDivider();
+    alignPair(false);
+    motion.show(pair, true);
+  }
+
+  function alignPair(aligned) {
+    pairAlign.setAttribute('aria-pressed', String(aligned));
+    pairSheets.toggleAttribute('data-aligned', aligned);
+    el('pair-divider').hidden = !aligned;
+  }
+
+  function moveDivider() {
+    pairSheets.style.setProperty('--proof-edge', `${pairOffset.value}%`);
   }
 
   async function submit(current) {
@@ -437,7 +464,8 @@ function boot() {
   }
 
   function showShare(url, code = null) {
-    issuedLink = { url, code };
+    const text = `Попробуй тот же лист «${run.sheet.name}». Сравним оттиски.`;
+    issuedLink = { url, code, text };
     el('share-url').value = url;
     motion.message(el('share-status'), '');
     el('check-share').hidden = !code;
@@ -723,6 +751,8 @@ function boot() {
     }
   });
   el('replay').addEventListener('click', playReplay);
+  pairAlign.addEventListener('click', () => alignPair(pairAlign.getAttribute('aria-pressed') !== 'true'));
+  pairOffset.addEventListener('input', moveDivider);
   el('challenge').addEventListener('click', () => void sharePrint());
   el('save-png').addEventListener('click', event => {
     if (!result || telegram?.platform !== 'android' || !telegram.openLink) return;
@@ -759,8 +789,9 @@ function boot() {
       if (telegram?.openTelegramLink) {
         const url = new URL('https://t.me/share/url');
         url.searchParams.set('url', link.url);
+        url.searchParams.set('text', link.text);
         telegram.openTelegramLink(url.href);
-      } else if (navigator.share) await navigator.share({ title: 'Оттиск', url: link.url });
+      } else if (navigator.share) await navigator.share({ title: 'Оттиск', text: link.text, url: link.url });
       else selectShare(link);
     } catch (error) {
       if (error?.name !== 'AbortError') selectShare(link);

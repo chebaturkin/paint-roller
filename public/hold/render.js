@@ -81,7 +81,7 @@ function makeTarget(shapes) {
 function makeGuide(ctx, target) {
   ctx.clearRect(0, 0, BOARD, BOARD);
   ctx.save();
-  ctx.strokeStyle = '#963f2e';
+  ctx.strokeStyle = '#233eab';
   ctx.lineWidth = 9;
   ctx.setLineDash([16, 11]);
   ctx.stroke(target);
@@ -89,7 +89,7 @@ function makeGuide(ctx, target) {
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fill(target);
   ctx.globalCompositeOperation = 'destination-over';
-  ctx.fillStyle = 'rgba(171,59,39,.065)';
+  ctx.fillStyle = 'rgba(32,61,173,.075)';
   ctx.fill(target);
   ctx.restore();
 }
@@ -294,6 +294,14 @@ export function createSheetRenderer(canvas) {
       prepareSheet(sheet);
       prepareClean(trace, palette);
       return cleanOutput.canvas.toDataURL('image/png');
+    },
+    proof({ sheet, trace, palette }) {
+      prepareSheet(sheet);
+      const size = 220;
+      const proof = makeSurface(document, size, false);
+      proof.scale(size / BOARD, size / BOARD);
+      drawDry(proof, trace, pigmentFor(palette), false, false);
+      return proof.canvas.toDataURL('image/png');
     },
   };
 }

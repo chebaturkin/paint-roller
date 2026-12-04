@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6ecd9">
+  <meta name="theme-color" content="#1539d0">
   <meta name="description" content="Три прижима, один лист. Напечатай свой оттиск и вызови друга на тот же лист.">
   <title>Hold to Print — печатная аркада</title>
   <link rel="icon" href="./assets/hold-mark.png" type="image/png">
@@ -53,32 +53,14 @@
         </div>
         <p id="comparison" class="comparison" role="status" hidden></p>
 
-        <div class="actions">
-          <button type="button" id="retry" class="action action-primary">Повторить</button>
+        <div class="actions result-actions">
+          <button type="button" id="challenge" class="action action-primary">Вызвать друга <span aria-hidden="true">↗</span></button>
+          <button type="button" id="retry" class="action">Повторить</button>
           <button type="button" id="next-level" class="action">Следующий лист <span aria-hidden="true">→</span></button>
         </div>
-        <dl class="print-quality">
-          <div><dt>Покрытие</dt><dd id="coverage">0%</dd></div>
-          <div><dt>Чистота краёв</dt><dd id="clean">0%</dd></div>
-        </dl>
-        <p id="result-advice" class="result-advice"></p>
-        <div class="result-tools">
-          <button type="button" id="analysis" class="tool" aria-controls="surface analysis-key" aria-pressed="false">Разбор</button>
-          <button type="button" id="replay" class="tool">Повтор хода</button>
-          <a id="save-png" class="tool" download="hold-to-print.png">Скачать PNG</a>
-          <button type="button" id="challenge" class="tool">Вызвать друга</button>
-        </div>
-
-        <div id="analysis-key" class="analysis-key" role="group" aria-label="Обозначения разбора">
-          <span class="key-miss">Пробелы</span>
-          <span class="key-spill">За контуром</span>
-        </div>
-
-        <p id="remote-status" class="quiet-status" role="status"></p>
-        <button type="button" id="retry-sync" class="tool" hidden>Отправить ещё раз</button>
 
         <div id="share-panel" class="share-panel" hidden>
-          <label for="share-url">Ссылка на этот лист</label>
+          <label for="share-url">Друг получит тот же лист и твой оттиск</label>
           <div class="share-field">
             <input id="share-url" type="url" readonly>
             <button type="button" id="copy-share" class="action">Копировать</button>
@@ -89,6 +71,45 @@
           </div>
           <p id="share-status" class="quiet-status" role="status"></p>
         </div>
+
+        <section id="print-pair" class="print-pair" aria-labelledby="pair-title" hidden>
+          <h3 id="pair-title">Один лист, два оттиска</h3>
+          <div class="pair-sheets" id="pair-sheets">
+            <figure class="pair-friend">
+              <img id="pair-friend-print" width="220" height="220" alt="">
+              <figcaption>Друг <strong id="pair-friend-score"></strong></figcaption>
+            </figure>
+            <figure class="pair-own">
+              <img id="pair-own-print" width="1000" height="1000" alt="">
+              <figcaption>Ты <strong id="pair-own-score"></strong></figcaption>
+            </figure>
+          </div>
+          <button type="button" class="tool" id="pair-align" aria-controls="pair-sheets pair-divider" aria-pressed="false">Совместить оттиски</button>
+          <label id="pair-divider" class="pair-divider" hidden>
+            Граница сравнения
+            <input id="pair-offset" type="range" min="0" max="100" value="50">
+          </label>
+        </section>
+
+        <dl class="print-quality">
+          <div><dt>Покрытие</dt><dd id="coverage">0%</dd></div>
+          <div><dt>Чистота краёв</dt><dd id="clean">0%</dd></div>
+        </dl>
+        <p id="result-advice" class="result-advice"></p>
+        <div class="result-tools">
+          <button type="button" id="analysis" class="tool" aria-controls="surface analysis-key" aria-pressed="false">Разбор</button>
+          <button type="button" id="replay" class="tool">Повтор хода</button>
+          <a id="save-png" class="tool" download="hold-to-print.png">Скачать PNG</a>
+        </div>
+
+        <div id="analysis-key" class="analysis-key" role="group" aria-label="Обозначения разбора">
+          <span class="key-miss">Пробелы</span>
+          <span class="key-spill">За контуром</span>
+        </div>
+
+        <p id="remote-status" class="quiet-status" role="status"></p>
+        <button type="button" id="retry-sync" class="tool" hidden>Отправить ещё раз</button>
+
       </section>
 
       <details class="manual" id="manual">

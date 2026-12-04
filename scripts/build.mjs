@@ -14,17 +14,12 @@ if (mode === 'serverless') {
   await writeFile(fromRoot('dist/game/runtime.js'), "export const transport = 'serverless';\n");
 }
 await mkdir(fromRoot('dist/assets'), { recursive: true });
-const fonts = ['manrope', 'bitter'];
+const manrope = 'node_modules/@fontsource-variable/manrope';
 await Promise.all([
-  ...fonts.flatMap((font) => {
-    const source = `node_modules/@fontsource-variable/${font}`;
-    return [
-      ...['cyrillic', 'latin'].map((subset) => {
-        const name = `${font}-${subset}-wght-normal.woff2`;
-        return cp(fromRoot(`${source}/files/${name}`), fromRoot(`dist/assets/${name}`));
-      }),
-      cp(fromRoot(`${source}/LICENSE`), fromRoot(`dist/assets/${font}-OFL.txt`))
-    ];
+  ...['cyrillic', 'latin'].map((subset) => {
+    const name = `manrope-${subset}-wght-normal.woff2`;
+    return cp(fromRoot(`${manrope}/files/${name}`), fromRoot(`dist/assets/${name}`));
   }),
+  cp(fromRoot(`${manrope}/LICENSE`), fromRoot('dist/assets/manrope-OFL.txt')),
   writeFile(fromRoot('dist/.nojekyll'), '')
 ]);
