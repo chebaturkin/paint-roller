@@ -38,10 +38,12 @@ npm run build
 ```sh
 npx tgcloud login
 npm run deploy
-npx tgcloud migrate
+npx tgcloud migrate --dry-run
+npx tgcloud migrate --safe
+npx tgcloud migrate --dry-run
 ```
 
-После успешной миграции укажи HTTPS-адрес, который напечатал `tgcloud push`, как URL основного Mini App бота. Затем открой `https://t.me/PaintRollerBot?startapp`, заверши раунд и проверь ссылку с отдельного Telegram-аккаунта. Локальные учётные данные CLI находятся в `.tgcloud/`.
+Первый просмотр должен показать только добавление таблиц `runs` и `challenges` и их индексов. Последний должен подтвердить, что база соответствует выложенной схеме. Укажи HTTPS-адрес, который напечатал `tgcloud push`, как URL основного Mini App бота. Затем открой [игру в Telegram](https://t.me/PaintRollerBot?startapp), заверши раунд и отправь вызов на второй Telegram-аккаунт. Сыграй по ссылке на втором аккаунте и проверь, что исходный аккаунт видит ответ. Локальные учётные данные CLI находятся в `.tgcloud/`.
 
 [Документация Telegram Serverless](https://core.telegram.org/bots/serverless/) · [Документация Telegram Mini Apps](https://core.telegram.org/bots/webapps)
 
