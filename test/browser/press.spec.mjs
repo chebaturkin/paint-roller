@@ -14,13 +14,16 @@ async function press(page, type, xFraction = .5) {
 }
 
 test('prints, exports, shares a seed and rematches in one click', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/?edition=22334400');
   await expect(page.getByRole('heading', { name: 'Веди валик за меткой.' })).toBeVisible();
   const original = await page.locator('#edition-code').textContent();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
   await press(page, 'pointerdown');
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
-  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible({ timeout: 17_000 });
+  await page.clock.runFor(12_300);
+  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible();
+  await expect(page.locator('#impression')).toHaveCSS('animation-duration', '0s');
   expect(Number(await page.locator('#score').textContent())).toBeGreaterThan(10);
   expect(await page.locator('#impression').getAttribute('src')).toMatch(/^data:image\/png/);
   await expect(page.getByRole('link', { name: /Скачать PNG/ })).toHaveAttribute('download', 'valik-22334400.png');
@@ -180,4 +183,32 @@ test('passes an invite between two signed players through the real Node endpoint
     await guest.close();
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test('gives clean-streak feedback only for a matching held stroke', async ({ page }) => {
+  await page.goto('/?edition=50415042');
+  const feedback = await page.locator('#press').evaluate(async (canvas) => {
+    const { createEdition, targetAt } = await import('./game/engine.js');
+    const edition = createEdition('50415042');
+    const rect = canvas.getBoundingClientRect();
+    const dispatch = (type, fraction) => canvas.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: 'touch', buttons: 1,
+      clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height * .6
+    }));
+    dispatch('pointerdown', .1);
+    let next = performance.now() + 1800;
+    while (performance.now() < next) {
+      if (document.body.hasAttribute('data-clean')) return 'spill';
+      await new Promise(requestAnimationFrame);
+    }
+    next = performance.now() + 3500;
+    while (performance.now() < next) {
+      const progress = Number(document.getElementById('progress').getAttribute('aria-valuenow'));
+      dispatch('pointermove', .1 + .8 * targetAt(edition, Math.floor(progress * 1.2) + 1));
+      if (document.body.hasAttribute('data-clean')) return document.getElementById('machine-state').textContent;
+      await new Promise(requestAnimationFrame);
+    }
+    return 'none';
+  });
+  expect(feedback).toBe('Чистая проводка');
 });

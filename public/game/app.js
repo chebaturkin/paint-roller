@@ -1,10 +1,12 @@
-import { DURATION, EMPTY, PERIOD, ROWS, clamp, createEdition, normalizeSeed, realRound, scoreTrace } from './engine.js';
+import { DURATION, EMPTY, PERIOD, ROWS, clamp, createEdition, measureRow, normalizeSeed, realRound, scoreTrace } from './engine.js';
 import { createPress, trackPoint } from './press.js';
 import { connectTelegram, expectTelegramClient, hasInvite } from './telegram.js';
 import { createReferralClient } from './referrals.js';
 import { transport } from './runtime.js';
 
 const view = Object.fromEntries([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
+const CLEAN_ROWS = 14;
+const CLEAN_FEEDBACK_MS = 760;
 const defaultSeeds = ['50415042', '50415043', '50415044'];
 const search = new URL(location.href).searchParams;
 const linkedSeed = normalizeSeed(search.get('edition'));
@@ -42,6 +44,7 @@ function setState(next) {
   state = next;
   document.body.dataset.state = next;
   document.body.removeAttribute('data-contact');
+  document.body.removeAttribute('data-clean');
   view.intro.hidden = next !== 'ready';
   view.play.hidden = next !== 'playing' && next !== 'paused';
   view['pause-panel'].hidden = next !== 'paused';
@@ -62,10 +65,11 @@ function refreshProgress(elapsed) {
 
 function updateIntro() {
   const invite = Boolean(nativeChallenge || browserChallenge !== null);
+  document.body.toggleAttribute('data-invite', invite);
   view['intro-label'].hidden = !invite;
   view['edition-picker'].hidden = invite;
   if (!invite) {
-    view['intro-text'].textContent = 'Прижми и удерживай валик. Через 12 секунд сможешь скачать свой плакат.';
+    view['intro-text'].textContent = 'Прижми валик. Через 12 секунд сможешь скачать оттиск.';
     return;
   }
   if (nativeChallenge?.own) {
@@ -138,6 +142,7 @@ function begin() {
   remoteCode = null;
   round = {
     trace: Array(ROWS).fill(EMPTY), edition: edition.seed, elapsed: 0, index: 0, lastFrame: performance.now(),
+    cleanRows: 0, cleanUntil: 0,
     ticket: referral?.('open', { seed: edition.seed }).catch(() => null) ?? Promise.resolve(null)
   };
   press.frame({ index: 0, cursor, pressing: false, reduced: reducedMotion.matches });
@@ -153,6 +158,28 @@ function isPressing() {
   return Boolean(pointer || keys.has('Space'));
 }
 
+function updatePressure(pressing) {
+  const clean = pressing && round.cleanUntil > round.elapsed;
+  if (document.body.hasAttribute('data-contact') === pressing && document.body.hasAttribute('data-clean') === clean) return;
+  document.body.toggleAttribute('data-contact', pressing);
+  document.body.toggleAttribute('data-clean', clean);
+  const contactLabel = pressing ? 'Валик прижат' : 'Прижми валик';
+  view['machine-state'].textContent = clean ? 'Чистая проводка' : contactLabel;
+}
+
+function stampRow(point) {
+  const { index } = round;
+  round.trace[index] = point;
+  const { fit, spill } = measureRow(edition, index, point);
+  round.cleanRows = fit >= .96 && spill === 0 ? round.cleanRows + 1 : 0;
+  if (round.cleanRows === CLEAN_ROWS) {
+    round.cleanUntil = round.elapsed + CLEAN_FEEDBACK_MS;
+    rumble('stroke');
+  }
+  press.stamp(index, point);
+  round.index++;
+}
+
 function step(now) {
   if (state !== 'playing') return;
   if (document.hidden || stopped) { pause(); return; }
@@ -162,17 +189,11 @@ function step(now) {
   const direction = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
   if (direction) cursor = clamp(cursor + direction * delta * .00068, 0, 1);
   const pressing = isPressing();
-  if (document.body.hasAttribute('data-contact') !== pressing) {
-    document.body.toggleAttribute('data-contact', pressing);
-    view['machine-state'].textContent = pressing ? 'Валик прижат' : 'Прижми валик';
-  }
+  if (!pressing) { round.cleanRows = 0; round.cleanUntil = 0; }
   const until = Math.floor(round.elapsed / PERIOD);
-  while (round.index < until) {
-    const point = pressing ? Math.round(cursor * 1000) : EMPTY;
-    round.trace[round.index] = point;
-    press.stamp(round.index, point);
-    round.index++;
-  }
+  const point = pressing ? Math.round(cursor * 1000) : EMPTY;
+  while (round.index < until) stampRow(point);
+  updatePressure(pressing);
   if (pressing && now - lastPressSound > 225) {
     tickSound();
     lastPressSound = now;
@@ -192,6 +213,8 @@ function pause() {
   if (state !== 'playing') return;
   cancelAnimationFrame(animation);
   clearInput();
+  round.cleanRows = 0;
+  round.cleanUntil = 0;
   setState('paused');
   if (!document.hidden && !stopped) view.resume.focus({ preventScroll: true });
 }

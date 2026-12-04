@@ -35,8 +35,8 @@ export async function connectTelegram() {
   client.onEvent?.('contentSafeAreaChanged', updateInsets);
   client.ready?.();
   client.expand?.();
-  if (client.isVersionAtLeast?.('6.10')) client.setHeaderColor?.('#F2EFE6');
-  if (client.isVersionAtLeast?.('7.10')) client.setBottomBarColor?.('#F2EFE6');
+  if (client.isVersionAtLeast?.('6.10')) client.setHeaderColor?.('#F7F5EF');
+  if (client.isVersionAtLeast?.('7.10')) client.setBottomBarColor?.('#F7F5EF');
   if (client.isVersionAtLeast?.('7.7')) client.disableVerticalSwipes?.();
   return client;
 }

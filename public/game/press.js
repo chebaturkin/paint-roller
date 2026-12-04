@@ -170,29 +170,16 @@ function stamp(art, edition, row, point) {
   }
 }
 
-function chamber(ctx, seed) {
-  ctx.fillStyle = '#223FBF';
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  const light = ctx.createRadialGradient(320, 291, 30, 320, 300, 490);
+function chamber(ctx) {
+  const light = ctx.createRadialGradient(330, 254, 44, 315, 280, 475);
   light.addColorStop(0, '#385ADF');
   light.addColorStop(1, '#1F35A5');
   ctx.fillStyle = light;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.strokeStyle = '#9DB2FF26';
+  ctx.strokeStyle = '#9DB2FF19';
   ctx.lineWidth = 1;
-  for (let x = 25; x < WIDTH; x += 29.5) rule(ctx, x, 0, x, HEIGHT);
-  for (let y = 12; y < HEIGHT; y += 29.5) rule(ctx, 0, y, WIDTH, y);
-  ctx.fillStyle = '#F9E8A6';
-  for (const [x, y] of [[30, 33], [610, 33], [30, 594], [610, 594]]) {
-    ctx.fillRect(x - 5, y - .5, 10, 1);
-    ctx.fillRect(x - .5, y - 5, 1, 10);
-  }
-  ctx.strokeStyle = '#9DB2FF40';
-  rule(ctx, 48, 565, WIDTH - 48, 565);
-  for (let x = 73; x < 575; x += 12) rule(ctx, x, 565, x, x % 48 === 25 ? 575 : 570);
-  label(ctx, `ЛИСТ  /  ${seed.slice(-4).toUpperCase()}`, 49, 45, '600 13px monospace', '#D6DFFF');
-  label(ctx, '0', 49, 587, '12px monospace', '#D6DFFF');
-  label(ctx, '100', 590, 587, '12px monospace', '#D6DFFF', 'right');
+  for (let x = 20; x < WIDTH; x += 38) rule(ctx, x, 0, x, HEIGHT);
+  for (let y = 10; y < HEIGHT; y += 38) rule(ctx, 0, y, WIDTH, y);
 }
 
 function paper(ctx, art, x, y, width, height, preview = false) {
@@ -237,19 +224,20 @@ export function createPress(canvas, edition) {
   canvas.width = WIDTH * 2;
   canvas.height = HEIGHT * 2;
   ctx.scale(2, 2);
-  chamber(backing.getContext('2d'), edition.seed);
+  chamber(backing.getContext('2d'));
   const art = printArtwork(edition);
   const begin = () => ctx.drawImage(backing, 0, 0);
 
   function preview() {
     begin();
     ctx.save();
-    ctx.translate(334, 311);
+    ctx.translate(316, 303);
     ctx.rotate(-.122);
-    paper(ctx, art, -155, -221, 316, 436, true);
+    paper(ctx, art, -170, -234, 350, 482, true);
     ctx.restore();
     ctx.save();
-    ctx.translate(485, 455);
+    ctx.translate(488, 458);
+    ctx.scale(1.16, 1.16);
     ctx.rotate(-.55);
     ctx.fillStyle = '#1A2135';
     shape(ctx, -16, -24, 31, 126, 12);

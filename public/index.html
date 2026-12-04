@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F2EFE6">
+  <meta name="theme-color" content="#F7F5EF">
   <meta name="description" content="Веди валик, держи метку и напечатай свой плакат.">
   <title>Валик — аркада с печатным валиком</title>
   <link rel="icon" href="./assets/mark.png" type="image/png">
@@ -25,7 +25,6 @@
       </div>
       <div class="field" id="field">
         <canvas id="press" tabindex="0" aria-label="Печатный станок. Веди валик по жёлтой метке. Стрелки перемещают валик, пробел прижимает его."></canvas>
-        <div class="roller-note" aria-hidden="true"><span></span>Валик</div>
         <img id="impression" hidden alt="Напечатанный плакат">
         <div class="pause-panel" id="pause-panel" hidden>
           <strong>Пауза</strong>
@@ -40,18 +39,22 @@
     </section>
     <div class="controls">
       <section id="intro" class="intro" aria-labelledby="page-title">
-        <div class="eyebrow" id="intro-label" hidden><span></span><span id="intro-tag">Один тираж на двоих</span></div>
-        <h1 id="page-title">Веди валик<br> за меткой<span>.</span></h1>
-        <p class="description" id="intro-text">Прижми и удерживай валик. Через 12 секунд сможешь скачать свой плакат.</p>
-        <button type="button" class="pill pill-main" id="start"><span>Начать печать</span><span class="arrow" aria-hidden="true">↗</span></button>
-        <div class="edition-picker" id="edition-picker" aria-label="Выбрать плакат">
-          <span class="picker-label">Плакат</span>
-          <div class="swatches" aria-label="Плакат">
-            <button type="button" class="swatch" data-edition="0" aria-label="Орбита" aria-pressed="true" title="Орбита"><span class="swatch-orbit"></span></button>
-            <button type="button" class="swatch" data-edition="1" aria-label="Сигнал" aria-pressed="false" title="Сигнал"><span class="swatch-signal"></span></button>
-            <button type="button" class="swatch" data-edition="2" aria-label="Прилив" aria-pressed="false" title="Прилив"><span class="swatch-tide"></span></button>
+        <div class="intro-copy">
+          <div class="eyebrow" id="intro-label" hidden><span id="intro-tag">Один тираж на двоих</span></div>
+          <h1 id="page-title">Веди валик<br> за меткой<span>.</span></h1>
+          <p class="description" id="intro-text">Прижми валик. Через 12 секунд сможешь скачать оттиск.</p>
+        </div>
+        <div class="intro-actions">
+          <button type="button" class="pill pill-main" id="start"><span>Начать печать</span><span class="arrow" aria-hidden="true">↗</span></button>
+          <div class="edition-picker" id="edition-picker" aria-label="Выбрать плакат">
+            <span class="picker-label">Плакат</span>
+            <div class="swatches" aria-label="Плакат">
+              <button type="button" class="swatch" data-edition="0" aria-label="Орбита" aria-pressed="true" title="Орбита"><span class="swatch-orbit"></span></button>
+              <button type="button" class="swatch" data-edition="1" aria-label="Сигнал" aria-pressed="false" title="Сигнал"><span class="swatch-signal"></span></button>
+              <button type="button" class="swatch" data-edition="2" aria-label="Прилив" aria-pressed="false" title="Прилив"><span class="swatch-tide"></span></button>
+            </div>
+            <strong id="edition-name">Орбита</strong>
           </div>
-          <strong id="edition-name">Орбита</strong>
         </div>
       </section>
       <section id="play" class="play" hidden aria-labelledby="play-title">
@@ -60,7 +63,7 @@
         <button type="button" class="pill pill-secondary" id="pause"><span>Пауза</span><span aria-hidden="true">Ⅱ</span></button>
       </section>
       <section id="result" class="result" hidden aria-labelledby="result-title">
-        <div class="eyebrow" id="result-label" hidden><span></span><span>Прижимай валик во время печати</span></div>
+        <p class="eyebrow" id="result-label" hidden>Прижимай валик во время печати</p>
         <h2 id="result-title" tabindex="-1">Оттиск<br> готов<span>.</span></h2>
         <div id="rating" class="rating" role="group" aria-label="Оценка раунда"><strong id="score">0</strong><span>из 100</span></div>
         <div class="quality-details"><span>Покрытие <b id="printed">0%</b></span><span>Чистота полей <b id="clean">0%</b></span></div>
