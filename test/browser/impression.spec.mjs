@@ -160,7 +160,10 @@ test('keyboard positioning, daily leaf and the shareable offline challenge point
   expect(before.corner).toBeGreaterThan(170);
   expect(own.corner).toBeLessThan(150);
   expect(own.src).toBe(await page.locator('#save-png').getAttribute('href'));
-  await page.getByRole('button', { name: 'Совместить оттиски' }).click();
+  const align = page.getByRole('button', { name: 'Совместить оттиски' });
+  const alignTop = await align.evaluate(element => element.getBoundingClientRect().top + scrollY);
+  await align.click();
+  expect(await align.evaluate(element => element.getBoundingClientRect().top + scrollY)).toBeCloseTo(alignTop, 0);
   const divider = page.getByRole('slider', { name: 'Граница сравнения' });
   await expect(divider).toBeVisible();
   await divider.press('ArrowRight');
@@ -369,6 +372,13 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await expect(friend.locator('#pair-own-score')).toHaveText(await friend.locator('#score').innerText());
 
     await page.route('**/print/api/action', route => route.abort());
+    await page.keyboard.press('Escape');
+    await page.locator('#challenge').click();
+    await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/t\.me\/FixtureHostBot\?startapp=h_/);
+    await expect(page.getByRole('button', { name: 'Проверить ответ' })).toBeVisible();
+    await page.reload();
+    await openSection(page, 'Уровни');
+    await page.getByRole('button', { name: 'Последний оттиск' }).click();
     await page.locator('#challenge').click();
     await expect(page.locator('#share-url')).toHaveValue(/\/print\/\?print=/);
     const web = await visitors.newPage();
@@ -394,12 +404,29 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
     await expect(page.locator('html')).toHaveCSS('--telegram-top', '34px');
     await manualPrint(page, precise);
     await expect(page.locator('#remote-status')).toContainText('принят в рейтинг');
-    await page.getByRole('button', { name: 'Вызвать друга' }).click();
+    let releaseShare;
+    const shareReady = new Promise(resolve => { releaseShare = resolve; });
+    await page.route('**/api/action', async route => {
+      if (route.request().postDataJSON().action === 'ink.share') await shareReady;
+      await route.continue();
+    });
+    const share = page.getByRole('button', { name: 'Вызвать друга' });
+    try {
+      await share.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#share-status')).toHaveText('Готовим ссылку…', { timeout: 800 });
+      await expect(page.locator('#share-status')).toBeVisible();
+      await expect(share).toBeFocused();
+      await expect(page.locator('#share-url')).toBeHidden();
+    } finally { releaseShare(); }
     await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/t\.me\/PaintRollerBot\?startapp=h_/);
     const link = new URL(await page.locator('#share-url').inputValue());
     const code = link.searchParams.get('startapp');
     expect(code).toMatch(/^h_[a-f0-9]{24}$/);
     expect(link.pathname).toBe('/PaintRollerBot');
+    const check = page.getByRole('button', { name: 'Проверить ответ' });
+    await check.click();
+    await expect(page.locator('#share-answer')).toHaveText('Друг ещё не закончил этот лист.');
 
     const friend = await friendContext.newPage();
     await telegramContext(friend, 8302, code, true);
@@ -415,8 +442,29 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
     expect(calls.map(call => call.input.action)).toEqual(['ink.lookup', 'ink.open', 'ink.finish']);
     expect(calls.every(call => call.name === 'press')).toBe(true);
 
-    await page.getByRole('button', { name: 'Проверить ответ' }).click();
-    await expect(page.locator('#comparison')).toContainText('лучший ответ друга');
+    let releaseLookup;
+    const lookupReady = new Promise(resolve => { releaseLookup = resolve; });
+    let lookups = 0;
+    await page.route('**/api/action', async route => {
+      if (route.request().postDataJSON().action === 'ink.lookup') {
+        lookups++;
+        await lookupReady;
+      }
+      await route.continue();
+    });
+    const checkTop = await check.evaluate(element => element.getBoundingClientRect().top + scrollY);
+    try {
+      await check.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await expect(check).toHaveAttribute('aria-busy', 'true', { timeout: 800 });
+      await expect(check).toBeFocused();
+      await expect.poll(() => lookups).toBe(1);
+    } finally { releaseLookup(); }
+    await expect(page.locator('#share-answer')).toContainText('лучший ответ друга', { timeout: 800 });
+    expect(await check.evaluate(element => element.getBoundingClientRect().top + scrollY)).toBeCloseTo(checkTop, 0);
+    await page.getByRole('button', { name: 'Копировать', exact: true }).click();
+    await expect(page.locator('#share-answer')).toContainText('лучший ответ друга');
     await openSection(page, 'Рейтинг');
     await expect(page.locator('#rank-rows li')).toHaveCount(2);
     await expect(page.locator('#rank-status')).toContainText('Твой подтверждённый рекорд');
@@ -432,7 +480,7 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
     await page.getByRole('button', { name: 'Вызвать друга' }).click();
     await expect(page.locator('#share-url')).toHaveValue(link.href);
     await page.getByRole('button', { name: 'Проверить ответ' }).click();
-    await expect(page.locator('#comparison')).toContainText('лучший ответ друга');
+    await expect(page.locator('#share-answer')).toContainText('лучший ответ друга');
   } finally {
     await friendContext.close();
     await new Promise(resolve => server.close(resolve));

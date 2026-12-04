@@ -1,14 +1,13 @@
 import { BOARD, PALETTES, radiusFor } from './rules.js';
 
-const NOTICE_MS = 140;
 const ENTER_MS = 190;
 const EXIT_MS = 110;
 const LIFT_MS = 225;
 const OUT = 'cubic-bezier(.22,.75,.32,1)';
-const FADE_IN = [{ opacity: .44, translate: '0 4px' }, { opacity: 1, translate: 'none' }];
+const FADE_IN = [{ opacity: .85 }, { opacity: 1 }];
 const FADE_OUT = [{ opacity: 1 }, { opacity: 0 }];
 
-export function printMotion(reduced, paper, roller, lift) {
+export function printMotion(reduced, roller, lift) {
   const running = new Map();
 
   function stop(node) {
@@ -93,20 +92,6 @@ export function printMotion(reduced, paper, roller, lift) {
   function message(node, text) {
     if (node.textContent === text) return;
     node.textContent = text;
-    if (text) enter(node, NOTICE_MS);
-    else stop(node);
-  }
-
-  function paperTop() {
-    return paper.getBoundingClientRect().top + window.scrollY;
-  }
-
-  function movePaper(previousTop) {
-    stop(paper);
-    const delta = previousTop - paperTop();
-    if (Math.abs(delta) > 2) {
-      play(paper, [{ translate: `0 ${delta}px` }, { translate: 'none' }], ENTER_MS);
-    }
   }
 
   function roll(x, y, duration, palette) {
@@ -140,7 +125,6 @@ export function printMotion(reduced, paper, roller, lift) {
   }
 
   function clearPaper() {
-    stop(paper);
     stop(roller);
     stop(lift);
     roller.hidden = true;
@@ -171,5 +155,5 @@ export function printMotion(reduced, paper, roller, lift) {
     });
   }
 
-  return { enter, show, showPanel, retire, message, paperTop, movePaper, roll, liftRoller, uncover, clearPaper, finish, disclosure };
+  return { enter, show, showPanel, retire, message, roll, liftRoller, uncover, clearPaper, finish, disclosure };
 }

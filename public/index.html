@@ -33,6 +33,7 @@
         </div>
         <span class="registration" aria-hidden="true"></span>
         <span class="registration" aria-hidden="true"></span>
+        <div id="replay-controls" hidden></div>
       </div>
       <p class="sr-only" id="paper-description">Печатный лист. Стрелки перемещают курсор. Удерживай пробел и отпусти его, чтобы поставить оттиск.</p>
 
@@ -54,26 +55,30 @@
         <p id="comparison" class="comparison" role="status" hidden></p>
 
         <div class="actions result-actions">
-          <button type="button" id="challenge" class="action action-primary">Вызвать друга <span aria-hidden="true">↗</span></button>
+          <button type="button" id="challenge" class="action action-primary" aria-controls="share-panel" aria-expanded="false">Вызвать друга <span aria-hidden="true">↗</span></button>
           <button type="button" id="retry" class="action">Повторить</button>
           <button type="button" id="next-level" class="action">Следующий лист <span aria-hidden="true">→</span></button>
         </div>
 
         <div id="share-panel" class="share-panel" hidden>
-          <label for="share-url">Друг получит тот же лист и твой оттиск</label>
-          <div class="share-field">
-            <input id="share-url" type="url" readonly>
-            <button type="button" id="copy-share" class="action">Копировать</button>
-          </div>
-          <div class="result-tools">
-            <button type="button" id="send-share" class="tool">Отправить</button>
-            <button type="button" id="check-share" class="tool">Проверить ответ</button>
+          <div id="share-options" class="share-options" hidden>
+            <label for="share-url">Друг получит тот же лист и твой оттиск</label>
+            <div class="share-field">
+              <input id="share-url" type="url" readonly>
+              <button type="button" id="copy-share" class="action">Копировать</button>
+            </div>
+            <div class="result-tools">
+              <button type="button" id="send-share" class="tool">Отправить</button>
+              <button type="button" id="check-share" class="tool">Проверить ответ</button>
+            </div>
           </div>
           <p id="share-status" class="quiet-status" role="status"></p>
+          <p id="share-answer" class="quiet-status" role="status"></p>
         </div>
 
         <section id="print-pair" class="print-pair" aria-labelledby="pair-title" hidden>
           <h3 id="pair-title">Один лист, два оттиска</h3>
+          <button type="button" class="tool" id="pair-align" aria-controls="pair-sheets pair-divider" aria-pressed="false">Совместить оттиски</button>
           <div class="pair-sheets" id="pair-sheets">
             <figure class="pair-friend">
               <img id="pair-friend-print" width="220" height="220" alt="">
@@ -84,7 +89,6 @@
               <figcaption>Ты <strong id="pair-own-score"></strong></figcaption>
             </figure>
           </div>
-          <button type="button" class="tool" id="pair-align" aria-controls="pair-sheets pair-divider" aria-pressed="false">Совместить оттиски</button>
           <label id="pair-divider" class="pair-divider" hidden>
             Граница сравнения
             <input id="pair-offset" type="range" min="0" max="100" value="50">

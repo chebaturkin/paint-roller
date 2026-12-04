@@ -288,6 +288,8 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
   position: absolute;
 }
 
+.print-instruction[inert] { visibility: hidden; }
+
 h1, .panel-title {
   margin: 4px 0 0;
   font: 780 clamp(2.45rem, 12vw, 4rem)/.96 var(--display);
@@ -1034,6 +1036,8 @@ a.tool:not([href]) {
     padding-left: 13px;
     font-size: .9rem;
   }
+
+  .print-instruction[inert] { display: none; }
 
   .print-instruction strong { font-size: 1.19rem; }
   .run-meta { grid-column: 1; grid-row: 3; }

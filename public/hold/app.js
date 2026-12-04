@@ -1,6 +1,6 @@
 import { connectTelegram, hasInvite } from '../game/telegram.js';
 import { transport } from '../game/runtime.js';
-import { BOARD, LEVELS, MAX_TRACE_MS, MEDALS, PALETTES, PRESS_COUNT, dailyKey, resolveSheet, traceTime } from './rules.js';
+import { BOARD, LEVELS, MAX_PRESS_MS, MAX_TRACE_MS, MEDALS, PALETTES, PRESS_COUNT, dailyKey, resolveSheet, traceTime } from './rules.js';
 import { createSheetRenderer } from './render.js';
 import { createPrintFeedback } from './feedback.js';
 import { printMotion } from './motion.js';
@@ -11,6 +11,7 @@ const query = new URLSearchParams(location.search);
 const launch = new URLSearchParams(location.hash.slice(1));
 const initialStart = query.get('tgWebAppStartParam') ?? launch.get('tgWebAppStartParam') ??
   new URLSearchParams(launch.get('tgWebAppData') ?? '').get('start_param') ?? window.Telegram?.WebApp?.initDataUnsafe?.start_param;
+const MAX_REPLAY_GAP_MS = 240;
 
 function openClassic() {
   const url = new URL('./classic.html', location.href);
@@ -28,7 +29,7 @@ function boot() {
   const renderer = createSheetRenderer(surface);
   const feedback = createPrintFeedback();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const motion = printMotion(reduced, document.querySelector('.paper-bed'), el('press-roller'), el('print-lift'));
+  const motion = printMotion(reduced, el('press-roller'), el('print-lift'));
   const profile = loadProfile();
   const sections = [...document.querySelectorAll('[data-panel]')];
   const compact = matchMedia('(max-width: 799px)');
@@ -39,6 +40,8 @@ function boot() {
   const pairSheets = el('pair-sheets');
   const pairAlign = el('pair-align');
   const pairOffset = el('pair-offset');
+  const replayControl = el('replay');
+  const replayControls = el('replay-controls');
   const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' });
   const lastPrint = button('Последний оттиск', 'action');
   lastPrint.hidden = true;
@@ -61,6 +64,7 @@ function boot() {
   let rankSequence = 0;
   let cursor = null;
   let issuedLink = null;
+  let shareRequest = null;
   let modesOpen = false;
 
   function button(label, className = '') {
@@ -164,29 +168,29 @@ function boot() {
   }
 
   function prepare(sheet, focus = false) {
-    const previousTop = run && panel === 'play' ? motion.paperTop() : null;
-    const fresh = !run;
     cancelPress();
     stopReplay();
+    if (replayControl.parentElement === replayControls) {
+      el('analysis').after(replayControl);
+      replayControls.hidden = true;
+    }
     motion.clearPaper();
     run = { sheet, trace: [], palette: profile.settings.palette, lastRelease: null, ticket: null };
     result = null;
     cursor = null;
     analysis = false;
-    issuedLink = null;
     surface.dataset.phase = 'ready';
     surface.setAttribute('aria-describedby', 'print-instruction input-status');
     motion.retire([el('result')]);
-    for (const id of ['print-instruction', 'run-meta', 'manual']) motion.show(el(id), true);
-    el('share-panel').hidden = true;
+    el('print-instruction').inert = false;
+    for (const id of ['run-meta', 'manual']) motion.show(el(id), true);
+    closeShare();
     el('analysis').setAttribute('aria-pressed', 'false');
     updateMeter(0);
     setHeading();
     paint();
     status(openingInvite ? 'Открываем лист вызова…' : '');
     setPanel('play');
-    if (previousTop !== null) motion.movePaper(previousTop);
-    if (fresh || previousTop !== null) motion.enter(el('sheet-title'));
     if (focus) focusNear(surface);
   }
 
@@ -272,15 +276,12 @@ function boot() {
   }
 
   function showResult(item, { record = false, stored = true, played = null } = {}) {
-    const previousTop = motion.paperTop();
     result = { item, played, verified: null, busy: false, stored };
     surface.dataset.phase = 'result';
     surface.setAttribute('aria-describedby', 'result-title');
     analysis = false;
     el('analysis').setAttribute('aria-pressed', 'false');
-    el('share-panel').hidden = true;
-    el('challenge').disabled = false;
-    el('challenge').removeAttribute('aria-busy');
+    closeShare();
     el('retry-sync').hidden = true;
     motion.message(el('remote-status'), stored ? '' : 'Хранилище браузера недоступно. Можно скачать PNG.');
     el('result-title').textContent = record ? 'Новый рекорд' : played ? 'Оттиск готов' : 'Сохранённый оттиск';
@@ -297,9 +298,9 @@ function boot() {
     updateMeter(PRESS_COUNT);
     updateComparison();
     paint();
-    motion.retire(['print-instruction', 'run-meta', 'manual'].map(el));
+    el('print-instruction').inert = true;
+    motion.retire(['run-meta', 'manual'].map(el));
     motion.show(el('result'), true);
-    motion.movePaper(previousTop);
     if (played) motion.uncover();
     focusNear(el('result-title'));
   }
@@ -308,7 +309,7 @@ function boot() {
     const bounds = node.getBoundingClientRect();
     node.focus({ preventScroll: true });
     if (bounds.bottom <= 0 || bounds.top >= innerHeight) {
-      node.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'instant' : 'smooth' });
+      node.scrollIntoView({ block: 'nearest', behavior: reduced.matches || node === surface ? 'instant' : 'smooth' });
     }
   }
 
@@ -404,7 +405,7 @@ function boot() {
     cancelAnimationFrame(replayFrame);
     replay = null;
     motion.liftRoller();
-    el('replay').textContent = 'Повтор хода';
+    replayControl.textContent = 'Повтор хода';
     el('analysis').disabled = false;
     surface.dataset.phase = 'result';
     paint();
@@ -414,14 +415,17 @@ function boot() {
     if (!replay || !result) return;
     let remaining = now - replay.start;
     const trace = [];
-    for (const [x, y, hold, gap] of result.item.trace) {
-      if (remaining < gap) {
+    for (const stamp of result.item.trace) {
+      const [x, y, recordedHold, recordedGap] = stamp;
+      const pause = Math.min(recordedGap, MAX_REPLAY_GAP_MS);
+      const hold = Math.min(recordedHold, MAX_PRESS_MS);
+      if (remaining < pause) {
         motion.liftRoller();
         paint({ trace, guides: true, drawCursor: null });
         replayFrame = requestAnimationFrame(drawReplay);
         return;
       }
-      remaining -= gap;
+      remaining -= pause;
       if (remaining < hold) {
         paint({ trace, preview: [x, y, remaining, 0], guides: true, drawCursor: null });
         motion.roll(x, y, remaining, result.item.palette);
@@ -429,7 +433,7 @@ function boot() {
         return;
       }
       remaining -= hold;
-      trace.push([x, y, hold, gap]);
+      trace.push(stamp);
     }
     stopReplay();
     announce('Повтор завершён. Итоговый оттиск совпадает с записью.');
@@ -437,7 +441,12 @@ function boot() {
 
   function playReplay() {
     if (!result) return;
-    if (!replay) surface.scrollIntoView({ block: 'nearest' });
+    if (!replay) {
+      replayControls.hidden = false;
+      replayControls.append(replayControl);
+      surface.scrollIntoView({ block: 'start', behavior: 'instant' });
+      replayControl.focus({ preventScroll: true });
+    }
     if (reduced.matches) {
       if (!replay) {
         replay = { index: 0 };
@@ -450,17 +459,25 @@ function boot() {
         announce('Показаны все три оттиска.');
       } else {
         surface.dataset.phase = 'replay';
-        el('replay').textContent = 'Следующий прижим';
+        replayControl.textContent = 'Следующий прижим';
         announce(`Показан прижим ${replay.index} из ${PRESS_COUNT}.`);
       }
       return;
     }
     if (replay) return stopReplay();
     replay = { start: performance.now() };
-    el('replay').textContent = 'Закончить повтор';
+    replayControl.textContent = 'Закончить повтор';
     el('analysis').disabled = true;
     surface.dataset.phase = 'replay';
     drawReplay(replay.start);
+  }
+
+  function closeShare(outgoing = false) {
+    shareRequest = null;
+    issuedLink = null;
+    el('challenge').setAttribute('aria-expanded', 'false');
+    el('challenge').removeAttribute('aria-busy');
+    motion.show(el('share-panel'), false, outgoing);
   }
 
   function showShare(url, code = null) {
@@ -468,36 +485,55 @@ function boot() {
     issuedLink = { url, code, text };
     el('share-url').value = url;
     motion.message(el('share-status'), '');
+    motion.message(el('share-answer'), '');
     el('check-share').hidden = !code;
+    el('check-share').removeAttribute('aria-busy');
     el('send-share').hidden = !telegram?.openTelegramLink && !navigator.share;
-    motion.show(el('share-panel'), true);
+    el('share-options').hidden = false;
+    announce(code ? 'Ссылка на вызов готова.' : 'Готова ссылка на веб-вызов.');
   }
 
   async function sharePrint() {
     const current = result;
-    if (!current) return;
-    el('challenge').disabled = true;
-    el('challenge').setAttribute('aria-busy', 'true');
+    if (!current || shareRequest) return;
+    const challenge = el('challenge');
+    if (issuedLink) return closeShare(true);
+    challenge.setAttribute('aria-expanded', 'true');
+    if (current.signedLink) {
+      showShare(current.signedLink.url, current.signedLink.code);
+      motion.show(el('share-panel'), true);
+      return;
+    }
+    const request = Symbol();
+    shareRequest = request;
+    challenge.setAttribute('aria-busy', 'true');
+    el('share-options').hidden = true;
+    motion.message(el('share-answer'), '');
+    motion.message(el('share-status'), 'Готовим ссылку…');
+    motion.show(el('share-panel'), true);
+    announce('Готовим ссылку…');
     try {
       await current.verification;
-      if (result !== current) return;
+      if (shareRequest !== request) return;
       if (network.signed && current.item.remoteId) {
         const shared = await network.call('share', { runId: current.item.remoteId });
-        if (result === current) showShare(shared.url, shared.code);
+        if (shareRequest === request) {
+          current.signedLink = shared;
+          showShare(shared.url, shared.code);
+        }
         return;
       }
     } catch {
-      if (result !== current) return;
+      if (shareRequest !== request) return;
     } finally {
-      if (result === current) {
-        el('challenge').disabled = false;
-        el('challenge').removeAttribute('aria-busy');
+      if (shareRequest === request) {
+        shareRequest = null;
+        challenge.removeAttribute('aria-busy');
       }
     }
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('print', writeInvite(current.item));
     showShare(url.href);
-    announce('Готова ссылка на веб-вызов.');
   }
 
   function showCampaign() {
@@ -692,10 +728,9 @@ function boot() {
         setModes(false);
         return;
       }
-      if (issuedLink && !el('share-panel').hidden) {
-        issuedLink = null;
+      if (shareRequest || issuedLink) {
         focusNear(el('challenge'));
-        motion.show(el('share-panel'), false, true);
+        closeShare(true);
       }
     }
   });
@@ -750,7 +785,7 @@ function boot() {
       announce('На листе отмечены пропуски и краска за контуром.');
     }
   });
-  el('replay').addEventListener('click', playReplay);
+  replayControl.addEventListener('click', playReplay);
   pairAlign.addEventListener('click', () => alignPair(pairAlign.getAttribute('aria-pressed') !== 'true'));
   pairOffset.addEventListener('input', moveDivider);
   el('challenge').addEventListener('click', () => void sharePrint());
@@ -799,18 +834,24 @@ function boot() {
   });
   el('check-share').addEventListener('click', async () => {
     const link = issuedLink;
-    if (!link?.code) return;
+    if (!link?.code || link.checking) return;
+    const control = el('check-share');
+    link.checking = true;
+    control.setAttribute('aria-busy', 'true');
     motion.message(el('share-status'), 'Проверяем ответ…');
     try {
       const response = await network.call('lookup', { code: link.code });
       if (issuedLink !== link) return;
-      const box = el('comparison');
-      motion.show(box, true);
-      motion.message(box, response.friendScore == null ? 'Друг ещё не закончил этот лист.'
-        : `У тебя ${response.ownerScore}, лучший ответ друга ${response.friendScore}.`);
       motion.message(el('share-status'), '');
+      motion.message(el('share-answer'), response.friendScore == null ? 'Друг ещё не закончил этот лист.'
+        : `У тебя ${response.ownerScore}, лучший ответ друга ${response.friendScore}.`);
     } catch {
       if (issuedLink === link) motion.message(el('share-status'), 'Ответ пока не удалось загрузить.');
+    } finally {
+      if (issuedLink === link) {
+        link.checking = false;
+        control.removeAttribute('aria-busy');
+      }
     }
   });
   lastPrint.addEventListener('click', () => openSaved(profile.latest));

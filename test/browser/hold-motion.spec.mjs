@@ -97,3 +97,65 @@ test('ordinary motion keeps the latest panel and offers a visible share fallback
   await expect(page.locator('#share-panel')).toBeHidden();
   await expect(page.locator('#challenge')).toBeFocused();
 });
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`the sheet stays under the point of contact through result and retry (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/');
+    const canvas = page.locator('#surface');
+    const sheetTop = () => canvas.evaluate(element => element.getBoundingClientRect().top + scrollY);
+    const top = await sheetTop();
+    await canvas.focus();
+    for (let count = 0; count < 3; count++) await page.keyboard.press('Space');
+    await expect(canvas).toHaveAttribute('data-phase', 'result');
+    await expect.poll(sheetTop).toBeCloseTo(top, 0);
+    await expect(page.locator('.paper-bed')).toHaveCSS('translate', 'none');
+    await expect.poll(sheetTop).toBeCloseTo(top, 0);
+    await page.locator('#retry').click();
+    await expect(canvas).toBeFocused();
+    expect(await sheetTop()).toBeCloseTo(top, 0);
+    await page.keyboard.press('Space');
+    await expect(canvas).toHaveAttribute('data-count', '1');
+  });
+}
+
+test('a long break between presses stays out of playback and leaves the saved PNG intact', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = Date.UTC(2026, 2, 30, 12);
+  await page.clock.install({ time: start });
+  await page.goto('/');
+  await page.clock.pauseAt(start + 60_000);
+  const canvas = page.locator('#surface');
+  await canvas.focus();
+  for (const x of ['ArrowLeft', 'ArrowRight', 'ArrowUp']) {
+    await page.keyboard.press(x);
+    await page.keyboard.down('Space');
+    await page.clock.runFor(250);
+    await page.keyboard.up('Space');
+    await page.clock.fastForward(35_000);
+  }
+  const png = await page.locator('#save-png').getAttribute('href');
+  await page.locator('#replay').click({ force: true });
+  await expect(canvas).toHaveAttribute('data-phase', 'replay');
+  await page.clock.runFor(2200);
+  await expect(canvas).toHaveAttribute('data-phase', 'result', { timeout: 800 });
+  expect(await canvas.evaluate(element => element.toDataURL('image/png'))).toBe(png);
+});
+
+test('reduced replay keeps the next step beside the sheet and in focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const canvas = page.locator('#surface');
+  await canvas.focus();
+  for (let count = 0; count < 3; count++) await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Повтор хода' }).focus();
+  await page.keyboard.press('Enter');
+  const step = page.getByRole('button', { name: 'Следующий прижим' });
+  await expect(page.locator('#replay-controls')).toContainText('Следующий прижим', { timeout: 800 });
+  await expect(step).toBeInViewport();
+  await expect(step).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(canvas).toHaveAttribute('data-phase', 'result');
+  await expect(page.getByRole('button', { name: 'Повтор хода' })).toBeFocused();
+});
