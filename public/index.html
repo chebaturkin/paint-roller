@@ -30,7 +30,7 @@
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="wrap panel-stack">
     <section class="play-layout" id="panel-play" aria-labelledby="sheet-title">
       <div class="sheet-heading">
         <p class="folio" id="sheet-kicker">Лист 1 из 6</p>
@@ -46,6 +46,8 @@
       <div class="paper-bed">
         <div id="paper">
           <canvas id="surface" width="1000" height="1000" tabindex="0" aria-labelledby="paper-description" aria-describedby="print-instruction input-status">Печатный лист</canvas>
+          <span id="press-roller" aria-hidden="true" hidden></span>
+          <span id="print-lift" aria-hidden="true" hidden></span>
         </div>
         <span class="registration" aria-hidden="true"></span>
         <span class="registration" aria-hidden="true"></span>
@@ -103,6 +105,7 @@
             <button type="button" id="send-share" class="tool">Отправить</button>
             <button type="button" id="check-share" class="tool">Проверить ответ</button>
           </div>
+          <p id="share-status" class="quiet-status" role="status"></p>
         </div>
       </section>
 

@@ -3,6 +3,7 @@ import { transport } from '../game/runtime.js';
 import { BOARD, LEVELS, MAX_TRACE_MS, MEDALS, PALETTES, PRESS_COUNT, dailyKey, resolveSheet, traceTime } from './rules.js';
 import { createSheetRenderer } from './render.js';
 import { createPrintFeedback } from './feedback.js';
+import { printMotion } from './motion.js';
 import { canUsePalette, firstUnfinished, impression, levelUnlocked, loadProfile, medalPoints, readInvite, recordImpression, saveProfile, syncProfile, writeInvite } from './profile.js';
 import { createPrintNetwork, isPrintInvite } from './network.js';
 
@@ -27,6 +28,7 @@ function boot() {
   const renderer = createSheetRenderer(surface);
   const feedback = createPrintFeedback();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const motion = printMotion(reduced, document.querySelector('.paper-bed'), el('press-roller'), el('print-lift'));
   const profile = loadProfile();
   const sections = [...document.querySelectorAll('[data-panel]')];
   const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' });
@@ -65,13 +67,14 @@ function boot() {
   }
 
   function status(message) {
-    el('input-status').textContent = message;
+    motion.message(el('input-status'), message);
   }
 
-  function updateMeter(count) {
+  function updateMeter(count, pulse = false) {
     el('press-count').textContent = `${count} из ${PRESS_COUNT} прижимов`;
     el('press-progress').value = count;
     surface.dataset.count = count;
+    if (pulse) motion.enter(el('press-progress'), 140);
   }
 
   function paint({ trace = result?.item.trace ?? run.trace, preview = null, guides = !result, drawCursor = cursor } = {}) {
@@ -110,12 +113,17 @@ function boot() {
       cancelPress();
       stopReplay();
     }
+    const changed = panel !== name;
+    if (changed) {
+      motion.clearPaper();
+      rankSequence++;
+    }
     panel = name;
     for (const control of sections) {
       const selected = control.dataset.panel === name;
       if (selected) control.setAttribute('aria-current', 'page');
       else control.removeAttribute('aria-current');
-      el(control.getAttribute('aria-controls')).hidden = !selected;
+      if (changed) motion.showPanel(el(control.getAttribute('aria-controls')), selected);
     }
     if (name === 'campaign') showCampaign();
     if (name === 'daily') showDaily();
@@ -129,8 +137,11 @@ function boot() {
   }
 
   function prepare(sheet, focus = false) {
+    const previousTop = run && panel === 'play' ? motion.paperTop() : null;
+    const fresh = !run;
     cancelPress();
     stopReplay();
+    motion.clearPaper();
     run = { sheet, trace: [], palette: profile.settings.palette, lastRelease: null, ticket: null };
     result = null;
     cursor = null;
@@ -138,10 +149,8 @@ function boot() {
     issuedLink = null;
     surface.dataset.phase = 'ready';
     surface.setAttribute('aria-describedby', 'print-instruction input-status');
-    el('result').hidden = true;
-    el('print-instruction').hidden = false;
-    el('run-meta').hidden = false;
-    el('manual').hidden = false;
+    motion.retire([el('result')]);
+    for (const id of ['print-instruction', 'run-meta', 'manual']) motion.show(el(id), true);
     el('share-panel').hidden = true;
     el('analysis').setAttribute('aria-pressed', 'false');
     updateMeter(0);
@@ -149,7 +158,9 @@ function boot() {
     paint();
     status(openingInvite ? 'Открываем лист вызова…' : '');
     setPanel('play');
-    if (focus) surface.focus();
+    if (previousTop !== null) motion.movePaper(previousTop);
+    if (fresh || previousTop !== null) motion.enter(el('sheet-title'));
+    if (focus) focusNear(surface);
   }
 
   function beginPress(point, trigger) {
@@ -168,7 +179,9 @@ function boot() {
     if (!pressed) return;
     if (!reduced.matches || now - pressed.lastDraw >= 100) {
       pressed.lastDraw = now;
-      paint({ preview: [pressed.x, pressed.y, Math.round(now - pressed.start), 0] });
+      const duration = Math.round(now - pressed.start);
+      paint({ preview: [pressed.x, pressed.y, duration, 0] });
+      motion.roll(pressed.x, pressed.y, duration, run.palette);
     }
     pressFrame = requestAnimationFrame(animatePress);
   }
@@ -178,6 +191,7 @@ function boot() {
     const trigger = pressed.trigger;
     cancelAnimationFrame(pressFrame);
     pressed = null;
+    motion.liftRoller();
     if (typeof trigger === 'number' && surface.hasPointerCapture?.(trigger)) surface.releasePointerCapture(trigger);
     surface.dataset.phase = 'ready';
     status('Прижим отменён. Выбери точку снова.');
@@ -189,6 +203,7 @@ function boot() {
     const { x, y, start } = pressed;
     cancelAnimationFrame(pressFrame);
     pressed = null;
+    motion.liftRoller();
     const now = performance.now();
     deposit(x, y, Math.round(now - start), start, now);
   }
@@ -200,9 +215,10 @@ function boot() {
     const gap = run.lastRelease === null ? 0 : Math.min(available - duration, Math.max(0, Math.round(start - run.lastRelease)));
     run.trace.push([x, y, duration, gap]);
     run.lastRelease = now;
-    updateMeter(run.trace.length);
-    feedback.stamp({ ...profile.settings, telegram });
-    if (run.trace.length === PRESS_COUNT) {
+    const complete = run.trace.length === PRESS_COUNT;
+    updateMeter(run.trace.length, !complete);
+    feedback.stamp({ ...profile.settings, telegram, complete });
+    if (complete) {
       finalize();
       return;
     }
@@ -229,18 +245,17 @@ function boot() {
   }
 
   function showResult(item, { record = false, stored = true, played = null } = {}) {
+    const previousTop = motion.paperTop();
     result = { item, played, verified: null, busy: false, stored };
     surface.dataset.phase = 'result';
     surface.setAttribute('aria-describedby', 'result-title');
     analysis = false;
     el('analysis').setAttribute('aria-pressed', 'false');
-    el('result').hidden = false;
-    el('print-instruction').hidden = true;
-    el('run-meta').hidden = true;
-    el('manual').hidden = true;
     el('share-panel').hidden = true;
+    el('challenge').disabled = false;
+    el('challenge').removeAttribute('aria-busy');
     el('retry-sync').hidden = true;
-    el('remote-status').textContent = stored ? '' : 'Хранилище браузера недоступно. Можно скачать PNG.';
+    motion.message(el('remote-status'), stored ? '' : 'Хранилище браузера недоступно. Можно скачать PNG.');
     el('result-title').textContent = record ? 'Новый рекорд' : played ? 'Оттиск готов' : 'Сохранённый оттиск';
     el('score').textContent = item.score;
     el('medal').textContent = MEDALS[item.medal].name;
@@ -255,7 +270,19 @@ function boot() {
     updateMeter(PRESS_COUNT);
     updateComparison();
     paint();
-    el('result-title').focus();
+    motion.retire(['print-instruction', 'run-meta', 'manual'].map(el));
+    motion.show(el('result'), true);
+    motion.movePaper(previousTop);
+    if (played) motion.uncover();
+    focusNear(el('result-title'));
+  }
+
+  function focusNear(node) {
+    const bounds = node.getBoundingClientRect();
+    node.focus({ preventScroll: true });
+    if (bounds.bottom <= 0 || bounds.top >= innerHeight) {
+      node.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'instant' : 'smooth' });
+    }
   }
 
   function openSaved(item) {
@@ -274,22 +301,23 @@ function boot() {
     const box = el('comparison');
     const match = inviteOnSheet(run.sheet);
     const past = result?.verified?.comparison;
-    box.hidden = !result || !match && !past;
-    if (box.hidden) {
+    if (!result || !match && !past) {
+      motion.show(box, false);
       box.textContent = '';
       return;
     }
+    motion.show(box, true);
     const label = past ? 'Вызов подтверждён' : match.verified ? 'Вызов друга' : 'Веб-вызов';
     const score = past?.ownerScore ?? match.item.score;
-    box.textContent = `${label} · У друга ${score}, у тебя ${result.item.score}`;
+    motion.message(box, `${label} · У друга ${score}, у тебя ${result.item.score}`);
   }
 
   async function submit(current) {
     if (!current?.played || current.busy || current.verified || !network.signed) return;
     current.busy = true;
     if (result === current) {
-      el('retry-sync').hidden = true;
-      el('remote-status').textContent = 'Сверяем оттиск с сервером…';
+      motion.show(el('retry-sync'), false, true);
+      motion.message(el('remote-status'), 'Сверяем оттиск с сервером…');
     }
     setTicket(current.played);
     const ticket = await current.played.ticket;
@@ -304,17 +332,17 @@ function boot() {
         current.stored = saveProfile(profile);
       }
       if (result !== current) return;
-      el('remote-status').textContent = current.stored
+      motion.message(el('remote-status'), current.stored
         ? 'Оттиск принят в рейтинг.'
-        : 'Оттиск принят в рейтинг. Хранилище браузера недоступно.';
+        : 'Оттиск принят в рейтинг. Хранилище браузера недоступно.');
       updateComparison();
     } catch {
       if (!ticket?.runId) current.played.ticket = null;
       if (result !== current) return;
-      el('remote-status').textContent = current.stored
+      motion.message(el('remote-status'), current.stored
         ? 'Оттиск есть на устройстве. Сервер пока его не принял.'
-        : 'Сервер пока не принял оттиск. Можно скачать PNG.';
-      el('retry-sync').hidden = false;
+        : 'Сервер пока не принял оттиск. Можно скачать PNG.');
+      motion.show(el('retry-sync'), true);
     } finally {
       current.busy = false;
     }
@@ -324,6 +352,7 @@ function boot() {
     if (!replay) return;
     cancelAnimationFrame(replayFrame);
     replay = null;
+    motion.liftRoller();
     el('replay').textContent = 'Повтор хода';
     el('analysis').disabled = false;
     surface.dataset.phase = 'result';
@@ -336,6 +365,7 @@ function boot() {
     const trace = [];
     for (const [x, y, hold, gap] of result.item.trace) {
       if (remaining < gap) {
+        motion.liftRoller();
         paint({ trace, guides: true, drawCursor: null });
         replayFrame = requestAnimationFrame(drawReplay);
         return;
@@ -343,6 +373,7 @@ function boot() {
       remaining -= gap;
       if (remaining < hold) {
         paint({ trace, preview: [x, y, remaining, 0], guides: true, drawCursor: null });
+        motion.roll(x, y, remaining, result.item.palette);
         replayFrame = requestAnimationFrame(drawReplay);
         return;
       }
@@ -383,16 +414,18 @@ function boot() {
 
   function showShare(url, code = null) {
     issuedLink = { url, code };
-    el('share-panel').hidden = false;
     el('share-url').value = url;
+    motion.message(el('share-status'), '');
     el('check-share').hidden = !code;
     el('send-share').hidden = !telegram?.openTelegramLink && !navigator.share;
+    motion.show(el('share-panel'), true);
   }
 
   async function sharePrint() {
     const current = result;
     if (!current) return;
     el('challenge').disabled = true;
+    el('challenge').setAttribute('aria-busy', 'true');
     try {
       await current.verification;
       if (result !== current) return;
@@ -404,7 +437,10 @@ function boot() {
     } catch {
       if (result !== current) return;
     } finally {
-      el('challenge').disabled = false;
+      if (result === current) {
+        el('challenge').disabled = false;
+        el('challenge').removeAttribute('aria-busy');
+      }
     }
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('print', writeInvite(current.item));
@@ -512,15 +548,15 @@ function boot() {
     const best = profile.best[key];
     const local = best ? ` Рекорд на устройстве ${best.score}.` : '';
     if (!network.rankAvailable) {
-      notice.textContent = 'Общий рейтинг доступен в версии с сервером.' + local;
+      motion.message(notice, 'Общий рейтинг доступен в версии с сервером.' + local);
       return;
     }
-    notice.textContent = 'Загружаем рейтинг…';
+    motion.message(notice, 'Загружаем рейтинг…');
     try {
       const { entries, personalBest } = await network.rank(key);
       if (request !== rankSequence) return;
-      notice.textContent = entries.length ? 'Лучший проверенный оттиск каждого игрока.' : 'На этом листе пока нет проверенных оттисков.';
-      notice.textContent += personalBest == null ? local : ` Твой подтверждённый рекорд ${personalBest}.`;
+      const description = entries.length ? 'Лучший проверенный оттиск каждого игрока.' : 'На этом листе пока нет проверенных оттисков.';
+      motion.message(notice, description + (personalBest == null ? local : ` Твой подтверждённый рекорд ${personalBest}.`));
       output.replaceChildren(...entries.map(entry => {
         const row = document.createElement('li');
         row.value = entry.rank;
@@ -533,8 +569,9 @@ function boot() {
         row.append(name, score);
         return row;
       }));
+      if (entries.length) motion.enter(output);
     } catch {
-      if (request === rankSequence) notice.textContent = 'Сервер рейтинга пока недоступен.' + local;
+      if (request === rankSequence) motion.message(notice, 'Сервер рейтинга пока недоступен.' + local);
     }
   }
 
@@ -580,21 +617,34 @@ function boot() {
     if (typeof pressed?.trigger === 'string') cancelPress();
   });
   window.addEventListener('blur', cancelPress);
-  window.addEventListener('pagehide', cancelPress);
-  reduced.addEventListener('change', stopReplay);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      cancelPress();
-      stopReplay();
-    }
+  window.addEventListener('pagehide', settle);
+  window.addEventListener('resize', motion.finish);
+  reduced.addEventListener('change', () => {
+    stopReplay();
+    motion.finish();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) settle();
+  });
+  function settle() {
+    cancelPress();
+    stopReplay();
+    motion.finish();
+  }
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       cancelPress();
       stopReplay();
+      if (issuedLink && !el('share-panel').hidden) {
+        issuedLink = null;
+        focusNear(el('challenge'));
+        motion.show(el('share-panel'), false, true);
+      }
     }
   });
 
+  const manual = el('manual');
+  motion.disclosure(manual, manual.querySelector('summary'), manual.querySelector('.manual-controls'));
   el('manual-stamp').addEventListener('click', () => {
     if (pressed || result || openingInvite) return;
     setTicket(run);
@@ -639,36 +689,51 @@ function boot() {
     if (result) result.verification = submit(result);
   });
   el('copy-share').addEventListener('click', async () => {
+    const link = issuedLink;
+    if (!link) return;
     const field = el('share-url');
     try {
       await navigator.clipboard.writeText(field.value);
-      announce('Ссылка скопирована.');
+      if (issuedLink === link) motion.message(el('share-status'), 'Ссылка скопирована.');
     } catch {
-      field.focus();
-      field.select();
-      announce('Скопируй выделенную ссылку.');
+      selectShare(link);
     }
   });
-  el('send-share').addEventListener('click', () => {
-    if (!issuedLink) return;
-    if (telegram?.openTelegramLink) {
-      const url = new URL('https://t.me/share/url');
-      url.searchParams.set('url', issuedLink.url);
-      telegram.openTelegramLink(url.href);
-    } else void navigator.share?.({ title: 'Оттиск', url: issuedLink.url }).catch(() => {});
+  function selectShare(link) {
+    if (issuedLink !== link) return;
+    const field = el('share-url');
+    focusNear(field);
+    field.select();
+    motion.message(el('share-status'), 'Скопируй выделенную ссылку.');
+  }
+  el('send-share').addEventListener('click', async () => {
+    const link = issuedLink;
+    if (!link) return;
+    try {
+      if (telegram?.openTelegramLink) {
+        const url = new URL('https://t.me/share/url');
+        url.searchParams.set('url', link.url);
+        telegram.openTelegramLink(url.href);
+      } else if (navigator.share) await navigator.share({ title: 'Оттиск', url: link.url });
+      else selectShare(link);
+    } catch (error) {
+      if (error?.name !== 'AbortError') selectShare(link);
+    }
   });
   el('check-share').addEventListener('click', async () => {
     const link = issuedLink;
     if (!link?.code) return;
+    motion.message(el('share-status'), 'Проверяем ответ…');
     try {
       const response = await network.call('lookup', { code: link.code });
       if (issuedLink !== link) return;
       const box = el('comparison');
-      box.hidden = false;
-      box.textContent = response.friendScore == null ? 'Друг ещё не закончил этот лист.'
-        : `У тебя ${response.ownerScore}, лучший ответ друга ${response.friendScore}.`;
+      motion.show(box, true);
+      motion.message(box, response.friendScore == null ? 'Друг ещё не закончил этот лист.'
+        : `У тебя ${response.ownerScore}, лучший ответ друга ${response.friendScore}.`);
+      motion.message(el('share-status'), '');
     } catch {
-      announce('Ответ пока не удалось загрузить.');
+      if (issuedLink === link) motion.message(el('share-status'), 'Ответ пока не удалось загрузить.');
     }
   });
   lastPrint.addEventListener('click', () => openSaved(profile.latest));
@@ -716,11 +781,9 @@ function boot() {
       openClassic();
       return;
     }
-    telegram?.onEvent?.('deactivated', () => {
-      cancelPress();
-      stopReplay();
-    });
+    telegram?.onEvent?.('deactivated', settle);
     network = createPrintNetwork(telegram, transport);
+    let inviteNotice = '';
     if (network.signed && isPrintInvite(code)) {
       openingInvite = true;
       cancelPress();
@@ -732,13 +795,13 @@ function boot() {
           invite = found.own ? null : { item, verified: true };
           openingInvite = false;
           prepare(resolveSheet(found.sheet));
-        } else announce('Запись вызова недоступна.');
+        } else inviteNotice = 'Запись вызова недоступна. Можно напечатать текущий лист.';
       } catch {
-        announce('Вызов недоступен. Можно напечатать текущий лист.');
+        inviteNotice = 'Вызов недоступен. Можно напечатать текущий лист.';
       }
-    } else if (openingInvite) announce('Вызов открывается в подключённом мини-приложении Telegram.');
+    } else if (openingInvite) inviteNotice = 'Вызов открывается в подключённом мини-приложении Telegram.';
     openingInvite = false;
-    if (!result && !run.trace.length && !pressed) status('');
+    if (!result && !run.trace.length && !pressed) status(inviteNotice);
     if (result?.played && !result.verified && network.signed) result.verification = submit(result);
     else if (!result && (pressed || run.trace.length)) setTicket(run);
     if (panel === 'rank') void showRank();
