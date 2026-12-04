@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY public/ ./public/
 COPY scripts/build.mjs ./scripts/build.mjs
-COPY tgcloud/lib/engine.js ./tgcloud/lib/engine.js
+COPY tgcloud/lib/engine.js tgcloud/lib/impression-rules.js ./tgcloud/lib/
 RUN npm run build
 
 FROM node:22-bookworm-slim
