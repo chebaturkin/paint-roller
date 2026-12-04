@@ -1,0 +1,23 @@
+{
+  "name": "paint-roller",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "playwright test",
+    "deploy": "npm run build && tgcloud push"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@playwright/test": "^1.65.2",
+    "@tgcloud/cli": "^0.2.0"
+  }
+}

@@ -1,0 +1,398 @@
+import { DURATION, EMPTY, PERIOD, ROWS, clamp, createEdition, normalizeSeed, realRound, scoreTrace } from './engine.js';
+import { createPress, trackPoint } from './press.js';
+import { connectTelegram, hasInvite, incomingInvite, telegramCall } from './telegram.js';
+
+const view = Object.fromEntries([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
+const defaultSeeds = ['50415042', '50415043', '50415044'];
+const search = new URL(location.href).searchParams;
+const linkedSeed = normalizeSeed(search.get('edition'));
+const rawScore = search.get('score');
+let browserChallenge = linkedSeed && /^(?:100|[1-9]?[0-9])$/.test(rawScore ?? '') ? Number(rawScore) : null;
+let nativeChallenge = null;
+let pendingInvite = incomingInvite;
+let remoteCode = null;
+let telegram = null;
+let edition = createEdition(linkedSeed ?? defaultSeeds[0]);
+let press = null;
+let round = null;
+let state = 'ready';
+let animation;
+let noticeTimer;
+let audioOn = false;
+let audioContext = null;
+let audioBuffer = null;
+let pointer = null;
+let keys = new Set();
+let cursor = .5;
+let lastPressSound = 0;
+let stopped = false;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function announce(message) {
+  clearTimeout(noticeTimer);
+  view.notice.hidden = false;
+  view.notice.textContent = message;
+  noticeTimer = setTimeout(() => { view.notice.hidden = true; }, 3700);
+}
+
+function setState(next) {
+  state = next;
+  document.body.dataset.state = next;
+  view.intro.hidden = next !== 'ready';
+  view.play.hidden = next !== 'playing' && next !== 'paused';
+  view['pause-panel'].hidden = next !== 'paused';
+  view.press.hidden = next === 'result';
+  view.impression.hidden = next !== 'result';
+  view.result.hidden = next !== 'result';
+  view.pause.disabled = next === 'paused';
+  view['machine-state'].textContent = { ready: 'Станок готов', playing: 'Станок печатает', paused: 'Станок на паузе', result: 'Печать завершена' }[next];
+}
+
+function refreshProgress(elapsed) {
+  const progress = Math.floor(elapsed / DURATION * 100);
+  const seconds = Math.ceil((DURATION - elapsed) / 1000);
+  view.progress.setAttribute('aria-valuenow', progress);
+  view.progress.style.setProperty('--progress', `${progress}%`);
+  view.timer.textContent = `0:${String(seconds).padStart(2, '0')}`;
+}
+
+function updateIntro() {
+  const invite = nativeChallenge || browserChallenge !== null;
+  view['intro-label'].hidden = !invite;
+  view['intro-text'].textContent = invite
+    ? 'Напечатай тот же плакат за 12 секунд и сравни свой результат.'
+    : 'Прижми и удерживай валик. Через 12 секунд сможешь скачать свой плакат.';
+  view['edition-picker'].hidden = Boolean(invite);
+}
+
+function prepare(seed) {
+  edition = createEdition(seed);
+  press = createPress(view.press, edition);
+  press.preview();
+  view['edition-code'].textContent = `Лист ${edition.seed.slice(-4).toUpperCase()}`;
+  view['edition-name'].textContent = edition.poster.name;
+  for (const button of document.querySelectorAll('[data-edition]')) {
+    button.setAttribute('aria-pressed', Number(button.dataset.edition) === edition.posterIndex);
+  }
+  view['run-label'].textContent = 'Один оттиск';
+  updateIntro();
+  refreshProgress(0);
+}
+
+function native(action, values) {
+  return telegramCall(telegram, action, values);
+}
+
+function rumble(event) {
+  if (reducedMotion.matches) return;
+  if (event === 'finish') telegram?.HapticFeedback?.notificationOccurred?.('success');
+  else telegram?.HapticFeedback?.impactOccurred?.('light');
+}
+
+function setupSound() {
+  try {
+    const SoundContext = window.AudioContext ?? window.webkitAudioContext;
+    audioContext ??= new SoundContext();
+    if (audioContext.state === 'suspended') void audioContext.resume().catch(() => {});
+    if (audioBuffer) return;
+    audioBuffer = audioContext.createBuffer(1, Math.floor(audioContext.sampleRate * .072), audioContext.sampleRate);
+    const noise = audioBuffer.getChannelData(0);
+    for (let index = 0; index < noise.length; index++) {
+      noise[index] = (Math.random() * 2 - 1) * (1 - index / noise.length) ** 2;
+    }
+  } catch {
+    audioOn = false;
+  }
+}
+
+function tickSound() {
+  if (!audioOn || !audioBuffer || audioContext.state !== 'running') return;
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const volume = audioContext.createGain();
+  source.buffer = audioBuffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = 670 + 310 * cursor;
+  volume.gain.value = .25;
+  source.connect(filter).connect(volume).connect(audioContext.destination);
+  source.start();
+}
+
+function begin() {
+  if (pendingInvite || (state !== 'ready' && state !== 'result')) return false;
+  prepare(edition.seed);
+  cursor = .5;
+  pointer = null;
+  keys.clear();
+  lastPressSound = 0;
+  view['share-panel'].hidden = true;
+  view.comparison.hidden = true;
+  view.challenge.disabled = false;
+  remoteCode = null;
+  view['run-label'].textContent = 'Печать';
+  round = {
+    trace: Array(ROWS).fill(EMPTY), elapsed: 0, index: 0, lastFrame: performance.now(),
+    ticket: telegram?.initData ? native('open', { seed: edition.seed }).catch(() => null) : Promise.resolve(null)
+  };
+  press.frame({ index: 0, cursor, pressing: false, reduced: reducedMotion.matches });
+  setState('playing');
+  view.press.focus({ preventScroll: true });
+  tickSound();
+  rumble('begin');
+  animation = requestAnimationFrame(step);
+  return true;
+}
+
+function isPressing() {
+  return Boolean(pointer || keys.has('Space'));
+}
+
+function step(now) {
+  if (state !== 'playing') return;
+  if (document.hidden || stopped) { pause(); return; }
+  const delta = Math.min(110, Math.max(0, now - round.lastFrame));
+  round.lastFrame = now;
+  round.elapsed = Math.min(DURATION, round.elapsed + delta);
+  const direction = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+  if (direction) cursor = clamp(cursor + direction * delta * .00068, 0, 1);
+  const pressing = isPressing();
+  const until = Math.floor(round.elapsed / PERIOD);
+  while (round.index < until) {
+    const point = pressing ? Math.round(cursor * 1000) : EMPTY;
+    round.trace[round.index] = point;
+    press.stamp(round.index, point);
+    round.index++;
+  }
+  if (pressing && now - lastPressSound > 225) {
+    tickSound();
+    lastPressSound = now;
+  }
+  refreshProgress(round.elapsed);
+  if (round.elapsed >= DURATION) { finish(); return; }
+  press.frame({ index: round.index, pressing, cursor, reduced: reducedMotion.matches });
+  animation = requestAnimationFrame(step);
+}
+
+function clearInput() {
+  pointer = null;
+  keys.clear();
+}
+
+function pause() {
+  if (state !== 'playing') return;
+  cancelAnimationFrame(animation);
+  clearInput();
+  setState('paused');
+  if (!document.hidden && !stopped) view.resume.focus({ preventScroll: true });
+}
+
+function resume() {
+  if (state !== 'paused' || document.hidden || stopped) return;
+  round.lastFrame = performance.now();
+  setState('playing');
+  view.press.focus({ preventScroll: true });
+  animation = requestAnimationFrame(step);
+}
+
+function showComparison(text) {
+  view.comparison.textContent = text;
+  view.comparison.hidden = !text;
+}
+
+async function completeRemote(done) {
+  const ticket = await done.ticket;
+  if (!ticket?.runId) return null;
+  const input = { runId: ticket.runId, trace: done.trace };
+  try {
+    return await native('finish', input);
+  } catch (error) {
+    if (error.code !== 'EARLY_ROUND') return null;
+    await new Promise((resolve) => setTimeout(resolve, 1250));
+    return native('finish', input).catch(() => null);
+  }
+}
+
+function finish() {
+  clearInput();
+  const done = round;
+  const score = scoreTrace(edition, done.trace);
+  const played = realRound(done.trace);
+  done.score = score.score;
+  done.remote = played ? completeRemote(done) : Promise.resolve(null);
+  view.score.textContent = score.score;
+  view.printed.textContent = `${score.printed}%`;
+  view.clean.textContent = `${score.clean}%`;
+  view['result-label'].hidden = played;
+  view.challenge.hidden = !played;
+  view['run-label'].textContent = 'Оттиск готов';
+  const png = press.result().toDataURL('image/png');
+  view.impression.src = png;
+  view.impression.alt = `Напечатанный плакат «${edition.poster.name}»`;
+  view.download.href = png;
+  view.download.download = `valik-${edition.seed}.png`;
+  setState('result');
+  view['result-title'].focus({ preventScroll: true });
+  rumble('finish');
+  if (played && browserChallenge !== null) showComparison(`По ссылке ${browserChallenge} · у тебя ${score.score} · веб-демо`);
+  if (played && nativeChallenge && !nativeChallenge.own) {
+    showComparison('Сохраняем результат…');
+    void done.remote.then((saved) => {
+      if (round !== done || state !== 'result') return;
+      if (saved?.comparison) {
+        showComparison(`Автор вызова ${saved.comparison.ownerScore} · у тебя ${saved.score}`);
+      } else {
+        showComparison('Сравнение не сохранилось. Можно сыграть снова.');
+      }
+    });
+  }
+}
+
+function controlX(event) {
+  const rect = view.press.getBoundingClientRect();
+  cursor = trackPoint((event.clientX - rect.left) / rect.width);
+}
+
+view.press.addEventListener('pointerdown', (event) => {
+  if (event.isPrimary === false || event.button > 0 || pointer) return;
+  if (state === 'ready' && !begin()) return;
+  if (state !== 'playing') return;
+  event.preventDefault();
+  controlX(event);
+  pointer = event.pointerId;
+  try { view.press.setPointerCapture(event.pointerId); } catch { /* Synthetic input and old browser engines. */ }
+});
+view.press.addEventListener('pointermove', (event) => { if (pointer === event.pointerId) controlX(event); });
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  view.press.addEventListener(type, (event) => { if (pointer === event.pointerId) pointer = null; });
+}
+view.press.addEventListener('keydown', (event) => {
+  if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(event.code)) return;
+  if (state === 'ready' && !begin()) return;
+  if (state !== 'playing') return;
+  event.preventDefault();
+  keys.add(event.code);
+});
+window.addEventListener('keyup', (event) => keys.delete(event.code));
+window.addEventListener('blur', () => { if (state === 'playing') pause(); });
+window.addEventListener('pagehide', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('keydown', (event) => {
+  if (event.code !== 'Escape') return;
+  if (state === 'playing') pause();
+  else if (state === 'paused') resume();
+});
+
+view.start.addEventListener('click', begin);
+view.rematch.addEventListener('click', begin);
+view.pause.addEventListener('click', pause);
+view.resume.addEventListener('click', resume);
+view.sound.addEventListener('click', () => {
+  audioOn = !audioOn;
+  if (audioOn) setupSound();
+  view.sound.setAttribute('aria-pressed', String(audioOn));
+  view.sound.title = audioOn ? 'Звук включён' : 'Звук выключен';
+  if (audioOn) tickSound();
+});
+for (const button of document.querySelectorAll('[data-edition]')) {
+  button.addEventListener('click', () => prepare(defaultSeeds[Number(button.dataset.edition)]));
+}
+view.choose.addEventListener('click', () => {
+  if (browserChallenge !== null || nativeChallenge) history.replaceState(null, '', location.pathname + location.hash);
+  nativeChallenge = null;
+  browserChallenge = null;
+  prepare(edition.seed);
+  setState('ready');
+  view.start.focus({ preventScroll: true });
+});
+
+function showShare(url, verified) {
+  view['share-label'].textContent = verified ? 'Ссылка на вызов в Telegram' : 'Ссылка на тираж в веб-демо';
+  view['share-url'].value = url;
+  view['share-panel'].hidden = false;
+  view['check-share'].hidden = !verified;
+  view['send-share'].hidden = !verified;
+}
+
+view.challenge.addEventListener('click', async () => {
+  const done = round;
+  view.challenge.disabled = true;
+  try {
+    const saved = await done.remote;
+    if (!saved?.runId) {
+      if (telegram?.initData) {
+        announce('Не удалось создать вызов в Telegram. Сыграй ещё раз.');
+        return;
+      }
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set('edition', edition.seed);
+      url.searchParams.set('score', String(done.score));
+      if (round === done) showShare(url.href, false);
+      return;
+    }
+    const invite = await native('share', { runId: saved.runId });
+    if (round !== done) return;
+    remoteCode = invite.code;
+    showShare(invite.url, true);
+  } catch {
+    announce('Не удалось создать ссылку. Попробуй ещё раз.');
+  } finally {
+    view.challenge.disabled = false;
+  }
+});
+
+view['check-share'].addEventListener('click', async () => {
+  if (!remoteCode) return;
+  try {
+    const outcome = await native('lookup', { code: remoteCode });
+    if (outcome.friendScore == null) announce('Друг ещё не закончил этот оттиск.');
+    else showComparison(`У тебя ${outcome.ownerScore} · ответ друга ${outcome.friendScore}`);
+  } catch {
+    announce('Не удалось получить ответ.');
+  }
+});
+view['send-share'].addEventListener('click', () => {
+  if (!remoteCode) return;
+  const target = new URL('https://t.me/share/url');
+  target.searchParams.set('url', view['share-url'].value);
+  telegram?.openTelegramLink?.(target.href);
+});
+view['copy-share'].addEventListener('click', async () => {
+  const field = view['share-url'];
+  try {
+    await navigator.clipboard.writeText(field.value);
+    announce('Ссылка скопирована');
+  } catch {
+    field.focus();
+    field.select();
+    announce('Скопируй выделенную ссылку');
+  }
+});
+
+async function initialize() {
+  prepare(edition.seed);
+  await document.fonts?.load('800 85px Manrope', 'Валик Орбита Сигнал Прилив').then(() => {
+    if (state === 'ready') prepare(edition.seed);
+  }).catch(() => {});
+}
+
+view.start.disabled = pendingInvite;
+void initialize();
+void connectTelegram().then(async (client) => {
+  telegram = client;
+  if (!client) return;
+  client.onEvent?.('deactivated', () => { stopped = true; pause(); });
+  client.onEvent?.('activated', () => { stopped = false; });
+  const start = client.initDataUnsafe?.start_param;
+  if (!hasInvite(start)) return;
+  pendingInvite = true;
+  view.start.disabled = true;
+  try {
+    const invite = await native('lookup');
+    if (!invite?.seed || state !== 'ready') return;
+    nativeChallenge = invite;
+    browserChallenge = null;
+    prepare(invite.seed);
+  } catch {
+    announce('Этот тираж недоступен. Можно сыграть свой.');
+  }
+}).finally(() => { pendingInvite = false; view.start.disabled = false; });
