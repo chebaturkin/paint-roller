@@ -38,8 +38,13 @@ jobs:
           docker build --tag valik-ci .
           docker run --detach --name valik-ci --publish 127.0.0.1:4181:4181 \
             --env TELEGRAM_BOT_TOKEN --volume valik-ci-data:/data valik-ci
-          trap 'docker rm --force valik-ci >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:4181/game/runtime.js | grep -q "transport = 'node'"
+          cleanup() {
+            if [ "$?" -ne 0 ]; then docker logs valik-ci || true; fi
+            docker rm --force valik-ci >/dev/null
+          }
+          trap cleanup EXIT
+          curl --fail --silent --show-error --max-time 3 --retry 8 --retry-delay 1 --retry-max-time 15 \
+            --retry-all-errors http://127.0.0.1:4181/game/runtime.js | grep -q "transport = 'node'"
           node --input-type=module <<'JS'
           import { strict as assert } from 'node:assert';
           import { signedTelegram } from './test/fixtures/sign-telegram.mjs';
