@@ -107,6 +107,7 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
 .wordmark-sign {
   position: relative;
   display: block;
+  flex: none;
   width: 22px;
   height: 22px;
   background: var(--accent);
@@ -749,7 +750,7 @@ a.tool:not([href]) {
 
   .wordmark {
     gap: 11px;
-    font-size: 2.3rem;
+    font-size: clamp(1.42rem, 2.2vw, 2rem);
   }
 
   #campaign-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }

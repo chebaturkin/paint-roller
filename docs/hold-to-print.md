@@ -1,4 +1,4 @@
-# Оттиск · Hold to Print
+# Hold to Print
 
 ## Как проверяем результат
 
