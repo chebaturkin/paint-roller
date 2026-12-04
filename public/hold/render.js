@@ -81,7 +81,7 @@ function makeTarget(shapes) {
 function makeGuide(ctx, target) {
   ctx.clearRect(0, 0, BOARD, BOARD);
   ctx.save();
-  ctx.strokeStyle = '#233eab';
+  ctx.strokeStyle = '#4d5e83';
   ctx.lineWidth = 9;
   ctx.setLineDash([16, 11]);
   ctx.stroke(target);
@@ -89,7 +89,7 @@ function makeGuide(ctx, target) {
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fill(target);
   ctx.globalCompositeOperation = 'destination-over';
-  ctx.fillStyle = 'rgba(32,61,173,.075)';
+  ctx.fillStyle = 'rgba(67,83,119,.065)';
   ctx.fill(target);
   ctx.restore();
 }

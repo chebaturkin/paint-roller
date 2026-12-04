@@ -17,17 +17,20 @@
 }
 
 :root {
-  --desk: #1539d0;
-  --paper: #f8ebd3;
-  --ink: #fff5e3;
-  --quiet: #d3ddff;
-  --line: #b0bcf278;
-  --accent: #f8ebd3;
-  --accent-dark: #fff9ee;
-  --accent-light: #294395;
-  --press-bed: #101520;
-  --focus: #ffeda3;
-  --register: #8ca3ff;
+  --desk: #f4f0e9;
+  --paper: #fbf2df;
+  --ink: #242d42;
+  --quiet: #505b71;
+  --line: #7a84973d;
+  --accent: #3d4d7a;
+  --accent-dark: #303e65;
+  --accent-light: #e7ebf3;
+  --press-bed: #dbe0eb;
+  --focus: #3c4c87;
+  --register: #7585a9;
+  --panel: #fbf8f2;
+  --control-surface: #eceef3;
+  --on-accent: #fffcf6;
   --display: Manrope, 'Helvetica Neue', sans-serif;
   --body: Manrope, 'Helvetica Neue', sans-serif;
   --machine-type: ui-monospace, 'Courier New', monospace;
@@ -42,10 +45,8 @@
   font-family: var(--body);
   background-color: var(--desk);
   background-image:
-    linear-gradient(#dae5ff12 1px, transparent 1px),
-    linear-gradient(90deg, #dae5ff12 1px, transparent 1px);
-  background-position: center top;
-  background-size: clamp(24px, 5vw, 48px) clamp(24px, 5vw, 48px);
+    url('./assets/hold-stock.png'),
+    radial-gradient(ellipse at 47% 3%, #fffdf6aa, transparent 65%);
 }
 
 * { box-sizing: border-box; }
@@ -108,7 +109,7 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-bottom: 1px solid var(--accent);
+  border-bottom: 1px solid var(--line);
 }
 
 .wordmark {
@@ -127,10 +128,9 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
   width: 25px;
   aspect-ratio: 1;
   background:
-    radial-gradient(ellipse at 32% 38%, var(--press-bed) 0 13%, transparent 16%),
-    radial-gradient(ellipse at 68% 32%, var(--press-bed) 0 9%, transparent 12%),
-    radial-gradient(ellipse at 58% 69%, var(--press-bed) 0 16%, transparent 19%),
-    radial-gradient(#1539d046 .5px, transparent .7px) 0 0 / 3px 3px,
+    radial-gradient(ellipse at 32% 38%, var(--panel) 0 13%, transparent 16%),
+    radial-gradient(ellipse at 68% 32%, var(--panel) 0 9%, transparent 12%),
+    radial-gradient(ellipse at 58% 69%, var(--panel) 0 16%, transparent 19%),
     var(--accent);
   border-radius: 48% 42% 51% 47% / 46% 52% 43% 49%;
   transform: rotate(-11deg);
@@ -280,12 +280,6 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
   text-transform: uppercase;
 }
 
-#sheet-kicker {
-  display: inline-block;
-  padding: 3px 8px;
-  background: var(--press-bed);
-}
-
 .folio:empty, .medal:empty, #daily-best:empty, .panel-description:not([role='status']):empty {
   display: none;
 }
@@ -296,8 +290,8 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
 
 h1, .panel-title {
   margin: 4px 0 0;
-  font: 800 clamp(2.48rem, 12.2vw, 4.12rem)/.94 var(--display);
-  letter-spacing: -.078em;
+  font: 780 clamp(2.45rem, 12vw, 4rem)/.96 var(--display);
+  letter-spacing: -.058em;
   word-spacing: .05em;
   overflow-wrap: anywhere;
 }
@@ -316,9 +310,9 @@ h1, .panel-title {
   flex-direction: column;
   gap: 2px;
   margin: 3px 0 4px;
-  padding: 6px 9px;
-  border-left: 3px solid var(--register);
-  background: var(--press-bed);
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--control-surface);
   font-size: .78rem;
   font-weight: 650;
   line-height: 1.35;
@@ -335,17 +329,18 @@ h1, .panel-title {
   position: relative;
   min-width: 0;
   padding: var(--bed-edge);
-  border-radius: 0;
+  border-radius: 26px;
   background:
-    repeating-linear-gradient(90deg, var(--register) 0 1px, transparent 1px 6px) top left / 38px 3px no-repeat,
-    repeating-linear-gradient(90deg, var(--register) 0 1px, transparent 1px 6px) bottom right / 38px 3px no-repeat,
-    repeating-linear-gradient(135deg, #90a4fa12 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, var(--register) 0 1px, transparent 1px 4px) top 3px left 26px / 23px 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--register) 0 1px, transparent 1px 4px) bottom 3px right 26px / 23px 2px no-repeat,
     var(--press-bed);
-  box-shadow: 4px 5px 0 #071354;
+  box-shadow: 0 8px 24px #373e5c25, 0 2px 6px #373e5c17;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
 }
 
 .paper-bed:has(#surface[data-phase='holding']) {
-  box-shadow: 1px 2px 0 #071354, inset 0 0 0 2px var(--register);
+  background-color: #ccd5e5;
+  box-shadow: 0 3px 9px #373e5c29, 0 1px 3px #373e5c1e;
 }
 
 #paper {
@@ -353,8 +348,9 @@ h1, .panel-title {
   min-width: 0;
   aspect-ratio: 1;
   margin-inline: auto;
+  border-radius: 20px;
   background: var(--paper);
-  box-shadow: 0 0 0 1px #11192f;
+  box-shadow: 0 1px 3px #34395025;
 }
 
 #press-roller, #print-lift {
@@ -369,10 +365,10 @@ h1, .panel-title {
   width: var(--roller-width);
   transform: translate(-50%, -50%);
   height: clamp(6px, 2vw, 12px);
-  border: 1px solid #122157;
+  border: 1px solid #4d5871;
   border-radius: 35% 33% 44% 42% / 52% 55% 45% 48%;
-  background: linear-gradient(#a6b8ff 0%, #485aba 32%, var(--roller-ink, #231915) 78%, #101520);
-  box-shadow: 0 3px 5px #12245790, inset 0 1px #fff3dd73;
+  background: linear-gradient(#a7b3cd 0%, #657398 32%, var(--roller-ink, #3e4b66) 78%, #344056);
+  box-shadow: 0 2px 4px #3d4b6955, inset 0 1px #fff3dd73;
   clip-path: inset(-8px -12px);
 }
 
@@ -392,6 +388,7 @@ h1, .panel-title {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
+  border-radius: inherit;
   color: var(--ink);
   cursor: crosshair;
   touch-action: none;
@@ -404,7 +401,7 @@ h1, .panel-title {
 }
 
 #surface:focus-visible {
-  outline-color: var(--desk);
+  outline-color: var(--focus);
   outline-offset: -4px;
 }
 
@@ -469,8 +466,9 @@ h1, .panel-title {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border-top: 3px solid var(--register);
-  background: var(--press-bed);
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: 0 3px 12px #4546570d;
 }
 
 .result-heading {
@@ -506,19 +504,13 @@ h1, .panel-title {
 
 .medal {
   margin: 0;
-  padding: 3px 6px;
-  border: 1px solid currentColor;
   color: var(--accent-dark);
   font: 750 .86rem/1.2 var(--display);
   text-align: center;
-  transform: rotate(-3deg);
 }
 
 .medal[data-medal='none'] {
-  padding: 0;
-  border: 0;
   color: var(--quiet);
-  transform: none;
 }
 
 .print-quality {
@@ -575,9 +567,9 @@ h1, .panel-title {
   min-width: 0;
   min-height: var(--control);
   padding: 6px 11px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--control-surface);
   color: var(--ink);
   font-size: .84rem;
   font-weight: 800;
@@ -589,7 +581,7 @@ h1, .panel-title {
 .action-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--press-bed);
+  color: var(--on-accent);
 }
 
 .result-actions #challenge {
@@ -603,8 +595,8 @@ h1, .panel-title {
   display: grid;
   gap: 8px;
   padding: 10px;
-  border: 1px solid var(--line);
-  background: #192342;
+  border-radius: 18px;
+  background: var(--accent-light);
 }
 
 .print-pair h3 {
@@ -620,7 +612,7 @@ h1, .panel-title {
 }
 
 .pair-sheets figure { margin: 0; min-width: 0; }
-.pair-sheets img { display: block; width: 100%; height: auto; aspect-ratio: 1; background: var(--paper); }
+.pair-sheets img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; background: var(--paper); }
 .pair-sheets figcaption {
   display: flex;
   justify-content: space-between;
@@ -650,7 +642,7 @@ h1, .panel-title {
   z-index: 2;
   width: min(100%, 220px);
   background: linear-gradient(90deg, transparent calc(var(--proof-edge) - 1px),
-    var(--desk) calc(var(--proof-edge) - 1px) var(--proof-edge), transparent var(--proof-edge));
+    var(--accent) calc(var(--proof-edge) - 1px) var(--proof-edge), transparent var(--proof-edge));
   pointer-events: none;
 }
 
@@ -761,9 +753,9 @@ a.tool:not([href]) {
   min-height: var(--control);
   padding-inline: 8px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 12px;
   background: var(--paper);
-  color: var(--press-bed);
+  color: var(--ink);
   font-size: 1rem;
 }
 
@@ -849,15 +841,14 @@ a.tool:not([href]) {
   min-height: 72px;
   padding: 11px;
   border: 0;
-  border-block: 1px solid var(--line);
-  background: transparent;
+  border-radius: 16px;
+  background: var(--panel);
   font: 750 1.02rem/1.35 var(--display);
   text-align: start;
   overflow-wrap: anywhere;
 }
 
 .catalogue .level-card[aria-current], .catalogue .level-card[aria-pressed='true'] {
-  border-color: var(--accent);
   background: var(--accent-light);
 }
 
@@ -920,8 +911,8 @@ a.tool:not([href]) {
 
 @media (hover: hover) {
   .sections button:hover, .tool:hover, .manual summary:hover { color: var(--accent); }
-  .icon-button:hover { background: var(--press-bed); }
-  .action:not(:disabled):hover, .catalogue .level-card:not(:disabled):hover { border-color: var(--accent); }
+  .icon-button:hover { background: var(--control-surface); }
+  .action:not(:disabled):hover, .catalogue .level-card:not(:disabled):hover { background: var(--accent-light); }
   .action-primary:not(:disabled):hover { background: var(--accent-dark); }
 }
 
@@ -956,6 +947,9 @@ a.tool:not([href]) {
     justify-self: start;
     color: var(--accent-dark);
     text-decoration: none;
+    padding-inline: 12px;
+    border-radius: 14px;
+    background: var(--control-surface);
   }
 
   .modes-toggle::after {
@@ -1031,7 +1025,6 @@ a.tool:not([href]) {
     grid-column: 1;
     grid-row: 1;
     padding-top: clamp(8px, 2.2vw, 34px);
-    border-top: 1px solid var(--register);
   }
 
   .print-instruction {
@@ -1083,7 +1076,7 @@ a.tool:not([href]) {
 
   h1, .panel-title {
     margin-top: 9px;
-    font-size: clamp(3.65rem, 8.3vw, 7.3rem);
+    font-size: clamp(3.45rem, 6.6vw, 5.75rem);
   }
 
   h1 { max-width: 8ch; }
@@ -1108,6 +1101,5 @@ a.tool:not([href]) {
   .wordmark-sign, .sections button[aria-current="page"]::after { background: CanvasText; }
   .icon-button { border: 1px solid ButtonText; }
   .tool { text-decoration-color: currentColor; }
-  .medal { border-color: CanvasText; }
   .paper-bed { border: 1px solid CanvasText; }
 }

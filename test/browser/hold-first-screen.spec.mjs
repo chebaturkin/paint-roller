@@ -24,6 +24,12 @@ test('compact print starts at the sheet and opens secondary sections through one
   expect(heading.y).toBeLessThan(80);
   expect(hint.y + hint.height).toBeLessThan(ink.y);
   expect(ink.y + ink.height).toBeLessThan(disclosure.y);
+  if (page.viewportSize().width === 320) {
+    expect(ink.y).toBeLessThanOrEqual(177);
+    expect(ink.y + ink.height).toBeLessThanOrEqual(459);
+  }
+  await expect(page.locator('.paper-bed')).toHaveCSS('border-radius', '26px');
+  await expect(surface).toHaveCSS('border-radius', '20px');
 
   await page.keyboard.press('Tab');
   await expect(surface).toBeFocused();
