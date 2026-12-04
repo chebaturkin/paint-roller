@@ -41,6 +41,7 @@ function announce(message) {
 function setState(next) {
   state = next;
   document.body.dataset.state = next;
+  document.body.removeAttribute('data-contact');
   view.intro.hidden = next !== 'ready';
   view.play.hidden = next !== 'playing' && next !== 'paused';
   view['pause-panel'].hidden = next !== 'paused';
@@ -48,7 +49,7 @@ function setState(next) {
   view.impression.hidden = next !== 'result';
   view.result.hidden = next !== 'result';
   view.pause.disabled = next === 'paused';
-  view['machine-state'].textContent = { ready: 'Станок готов', playing: 'Станок печатает', paused: 'Станок на паузе', result: 'Печать завершена' }[next];
+  view['machine-state'].textContent = { ready: 'Станок готов', playing: 'Прижми валик', paused: 'Станок на паузе', result: 'Печать завершена' }[next];
 }
 
 function refreshProgress(elapsed) {
@@ -60,12 +61,20 @@ function refreshProgress(elapsed) {
 }
 
 function updateIntro() {
-  const invite = nativeChallenge || browserChallenge !== null;
+  const invite = Boolean(nativeChallenge || browserChallenge !== null);
   view['intro-label'].hidden = !invite;
-  view['intro-text'].textContent = invite
-    ? 'Напечатай тот же плакат за 12 секунд и сравни свой результат.'
-    : 'Прижми и удерживай валик. Через 12 секунд сможешь скачать свой плакат.';
-  view['edition-picker'].hidden = Boolean(invite);
+  view['edition-picker'].hidden = invite;
+  if (!invite) {
+    view['intro-text'].textContent = 'Прижми и удерживай валик. Через 12 секунд сможешь скачать свой плакат.';
+    return;
+  }
+  if (nativeChallenge?.own) {
+    view['intro-tag'].textContent = 'Твой тираж';
+    view['intro-text'].textContent = 'Напечатай тот же плакат ещё раз.';
+    return;
+  }
+  view['intro-tag'].textContent = nativeChallenge ? 'Один тираж на двоих' : 'Повтор из веб-демо';
+  view['intro-text'].textContent = 'Напечатай тот же плакат за 12 секунд и сравни свой результат.';
 }
 
 function prepare(seed) {
@@ -77,7 +86,6 @@ function prepare(seed) {
   for (const button of document.querySelectorAll('[data-edition]')) {
     button.setAttribute('aria-pressed', Number(button.dataset.edition) === edition.posterIndex);
   }
-  view['run-label'].textContent = 'Один оттиск';
   updateIntro();
   refreshProgress(0);
 }
@@ -128,7 +136,6 @@ function begin() {
   view.comparison.hidden = true;
   view.challenge.disabled = false;
   remoteCode = null;
-  view['run-label'].textContent = 'Печать';
   round = {
     trace: Array(ROWS).fill(EMPTY), edition: edition.seed, elapsed: 0, index: 0, lastFrame: performance.now(),
     ticket: referral?.('open', { seed: edition.seed }).catch(() => null) ?? Promise.resolve(null)
@@ -155,6 +162,10 @@ function step(now) {
   const direction = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
   if (direction) cursor = clamp(cursor + direction * delta * .00068, 0, 1);
   const pressing = isPressing();
+  if (document.body.hasAttribute('data-contact') !== pressing) {
+    document.body.toggleAttribute('data-contact', pressing);
+    view['machine-state'].textContent = pressing ? 'Валик прижат' : 'Прижми валик';
+  }
   const until = Math.floor(round.elapsed / PERIOD);
   while (round.index < until) {
     const point = pressing ? Math.round(cursor * 1000) : EMPTY;
@@ -224,7 +235,6 @@ function finish() {
   view['result-label'].hidden = played;
   view.challenge.hidden = !played;
   view['challenge-label'].textContent = referral ? 'Вызвать друга' : 'Поделиться демо';
-  view['run-label'].textContent = 'Оттиск готов';
   const png = press.result().toDataURL('image/png');
   view.impression.src = png;
   view.impression.alt = `Напечатанный плакат «${edition.poster.name}»`;

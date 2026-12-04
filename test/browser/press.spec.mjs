@@ -31,11 +31,20 @@ test('prints, exports, shares a seed and rematches in one click', async ({ page 
   await page.getByRole('button', { name: /Повторить тираж/ }).click();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'playing');
   await expect(page.locator('#edition-code')).toHaveText(original);
+  await page.goto(invite.href);
+  await expect(page.locator('#intro-tag')).toHaveText('Повтор из веб-демо');
+  await expect(page.locator('#edition-code')).toHaveText(original);
 });
 
 test('stops sampling while hidden and resumes only on demand', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Начать печать' }).click();
+  await expect(page.locator('#machine-state')).toHaveText('Прижми валик');
+  await expect(page.getByRole('progressbar')).toHaveAccessibleName('Ход листа');
+  await press(page, 'pointerdown');
+  await expect(page.locator('#machine-state')).toHaveText('Валик прижат');
+  await press(page, 'pointerup');
+  await expect(page.locator('#machine-state')).toHaveText('Прижми валик');
   await press(page, 'pointerdown');
   await expect.poll(async () => Number(await page.locator('#progress').getAttribute('aria-valuenow'))).toBeGreaterThan(1);
   await page.evaluate(() => {
@@ -48,7 +57,11 @@ test('stops sampling while hidden and resumes only on demand', async ({ page }) 
   await expect(page.locator('#progress')).toHaveAttribute('aria-valuenow', old);
   await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
   await expect(page.getByRole('button', { name: 'Продолжить' })).toBeVisible();
-  await page.getByRole('button', { name: 'Продолжить' }).click();
+  const resumedStatus = await page.getByRole('button', { name: 'Продолжить' }).evaluate((button) => {
+    button.click();
+    return document.getElementById('machine-state').textContent;
+  });
+  expect(resumedStatus).toBe('Прижми валик');
   await expect.poll(async () => Number(await page.locator('#progress').getAttribute('aria-valuenow'))).toBeGreaterThan(Number(old));
 });
 

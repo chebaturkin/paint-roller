@@ -33,8 +33,8 @@
         </div>
       </div>
       <div class="work-bottom">
-        <span id="run-label">Один оттиск</span>
-        <div class="timeline" id="progress" role="progressbar" aria-label="Отпечатано" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+        <span aria-hidden="true">Ход листа</span>
+        <div class="timeline" id="progress" role="progressbar" aria-label="Ход листа" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
         <span id="timer">0:12</span>
       </div>
     </section>
@@ -55,7 +55,6 @@
         </div>
       </section>
       <section id="play" class="play" hidden aria-labelledby="play-title">
-        <div class="eyebrow"><span></span><span>Печать идёт</span></div>
         <h2 id="play-title">Держи<br> метку<span>.</span></h2>
         <p class="description">Прижимай валик и двигай влево или вправо вслед за жёлтой рамкой.</p>
         <button type="button" class="pill pill-secondary" id="pause"><span>Пауза</span><span aria-hidden="true">Ⅱ</span></button>
@@ -63,8 +62,8 @@
       <section id="result" class="result" hidden aria-labelledby="result-title">
         <div class="eyebrow" id="result-label" hidden><span></span><span>Прижимай валик во время печати</span></div>
         <h2 id="result-title" tabindex="-1">Оттиск<br> готов<span>.</span></h2>
-        <div id="rating" class="rating" aria-label="Оценка раунда"><strong id="score">0</strong><span>из 100</span></div>
-        <div class="quality-details"><span>Трафарет <b id="printed">0%</b></span><span>Чистота полей <b id="clean">0%</b></span></div>
+        <div id="rating" class="rating" role="group" aria-label="Оценка раунда"><strong id="score">0</strong><span>из 100</span></div>
+        <div class="quality-details"><span>Покрытие <b id="printed">0%</b></span><span>Чистота полей <b id="clean">0%</b></span></div>
         <p class="comparison" id="comparison" hidden></p>
         <button type="button" class="pill pill-main" id="rematch"><span>Повторить тираж</span><span class="arrow" aria-hidden="true">↻</span></button>
         <div class="result-actions">
