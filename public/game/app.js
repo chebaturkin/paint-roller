@@ -1,6 +1,8 @@
 import { DURATION, EMPTY, PERIOD, ROWS, clamp, createEdition, normalizeSeed, realRound, scoreTrace } from './engine.js';
 import { createPress, trackPoint } from './press.js';
-import { connectTelegram, hasInvite, incomingInvite, telegramCall } from './telegram.js';
+import { connectTelegram, expectTelegramClient, hasInvite } from './telegram.js';
+import { createReferralClient } from './referrals.js';
+import { transport } from './runtime.js';
 
 const view = Object.fromEntries([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
 const defaultSeeds = ['50415042', '50415043', '50415044'];
@@ -9,9 +11,10 @@ const linkedSeed = normalizeSeed(search.get('edition'));
 const rawScore = search.get('score');
 let browserChallenge = linkedSeed && /^(?:100|[1-9]?[0-9])$/.test(rawScore ?? '') ? Number(rawScore) : null;
 let nativeChallenge = null;
-let pendingInvite = incomingInvite;
+let launchPending = transport !== 'demo' && expectTelegramClient;
 let remoteCode = null;
 let telegram = null;
+let referral = null;
 let edition = createEdition(linkedSeed ?? defaultSeeds[0]);
 let press = null;
 let round = null;
@@ -79,10 +82,6 @@ function prepare(seed) {
   refreshProgress(0);
 }
 
-function native(action, values) {
-  return telegramCall(telegram, action, values);
-}
-
 function rumble(event) {
   if (reducedMotion.matches) return;
   if (event === 'finish') telegram?.HapticFeedback?.notificationOccurred?.('success');
@@ -119,7 +118,7 @@ function tickSound() {
 }
 
 function begin() {
-  if (pendingInvite || (state !== 'ready' && state !== 'result')) return false;
+  if (launchPending || (state !== 'ready' && state !== 'result')) return false;
   prepare(edition.seed);
   cursor = .5;
   pointer = null;
@@ -131,8 +130,8 @@ function begin() {
   remoteCode = null;
   view['run-label'].textContent = 'Печать';
   round = {
-    trace: Array(ROWS).fill(EMPTY), elapsed: 0, index: 0, lastFrame: performance.now(),
-    ticket: telegram?.initData ? native('open', { seed: edition.seed }).catch(() => null) : Promise.resolve(null)
+    trace: Array(ROWS).fill(EMPTY), edition: edition.seed, elapsed: 0, index: 0, lastFrame: performance.now(),
+    ticket: referral?.('open', { seed: edition.seed }).catch(() => null) ?? Promise.resolve(null)
   };
   press.frame({ index: 0, cursor, pressing: false, reduced: reducedMotion.matches });
   setState('playing');
@@ -204,11 +203,11 @@ async function completeRemote(done) {
   if (!ticket?.runId) return null;
   const input = { runId: ticket.runId, trace: done.trace };
   try {
-    return await native('finish', input);
+    return await referral('finish', input);
   } catch (error) {
     if (error.code !== 'EARLY_ROUND') return null;
     await new Promise((resolve) => setTimeout(resolve, 1250));
-    return native('finish', input).catch(() => null);
+    return referral('finish', input).catch(() => null);
   }
 }
 
@@ -224,6 +223,7 @@ function finish() {
   view.clean.textContent = `${score.clean}%`;
   view['result-label'].hidden = played;
   view.challenge.hidden = !played;
+  view['challenge-label'].textContent = referral ? 'Вызвать друга' : 'Поделиться демо';
   view['run-label'].textContent = 'Оттиск готов';
   const png = press.result().toDataURL('image/png');
   view.impression.src = png;
@@ -234,17 +234,24 @@ function finish() {
   view['result-title'].focus({ preventScroll: true });
   rumble('finish');
   if (played && browserChallenge !== null) showComparison(`По ссылке ${browserChallenge} · у тебя ${score.score} · веб-демо`);
-  if (played && nativeChallenge && !nativeChallenge.own) {
-    showComparison('Сохраняем результат…');
-    void done.remote.then((saved) => {
-      if (round !== done || state !== 'result') return;
-      if (saved?.comparison) {
-        showComparison(`Автор вызова ${saved.comparison.ownerScore} · у тебя ${saved.score}`);
-      } else {
-        showComparison('Сравнение не сохранилось. Можно сыграть снова.');
-      }
-    });
-  }
+  if (!played || !referral) return;
+  const responding = nativeChallenge && !nativeChallenge.own;
+  if (responding) showComparison('Сохраняем результат…');
+  void done.remote.then((saved) => {
+    if (round !== done || state !== 'result') return;
+    if (saved?.runId) {
+      view.score.textContent = saved.score;
+      done.score = saved.score;
+    } else {
+      view['challenge-label'].textContent = 'Поделиться демо';
+    }
+    if (!responding) return;
+    if (saved?.comparison) {
+      showComparison(`Автор вызова ${saved.comparison.ownerScore} · у тебя ${saved.score}`);
+    } else {
+      showComparison('Сравнение в Telegram не сохранилось. Можно сыграть снова.');
+    }
+  });
 }
 
 function controlX(event) {
@@ -310,7 +317,16 @@ function showShare(url, verified) {
   view['share-url'].value = url;
   view['share-panel'].hidden = false;
   view['check-share'].hidden = !verified;
-  view['send-share'].hidden = !verified;
+  view['send-share'].hidden = typeof telegram?.openTelegramLink !== 'function';
+}
+
+function showDemoShare(done) {
+  if (round !== done) return;
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('edition', done.edition);
+  url.searchParams.set('score', String(done.score));
+  view['challenge-label'].textContent = 'Поделиться демо';
+  showShare(url.href, false);
 }
 
 view.challenge.addEventListener('click', async () => {
@@ -318,23 +334,13 @@ view.challenge.addEventListener('click', async () => {
   view.challenge.disabled = true;
   try {
     const saved = await done.remote;
-    if (!saved?.runId) {
-      if (telegram?.initData) {
-        announce('Не удалось создать вызов в Telegram. Сыграй ещё раз.');
-        return;
-      }
-      const url = new URL(location.pathname, location.origin);
-      url.searchParams.set('edition', edition.seed);
-      url.searchParams.set('score', String(done.score));
-      if (round === done) showShare(url.href, false);
-      return;
-    }
-    const invite = await native('share', { runId: saved.runId });
+    if (!saved?.runId) { showDemoShare(done); return; }
+    const invite = await referral('share', { runId: saved.runId });
     if (round !== done) return;
     remoteCode = invite.code;
     showShare(invite.url, true);
   } catch {
-    announce('Не удалось создать ссылку. Попробуй ещё раз.');
+    showDemoShare(done);
   } finally {
     view.challenge.disabled = false;
   }
@@ -343,7 +349,7 @@ view.challenge.addEventListener('click', async () => {
 view['check-share'].addEventListener('click', async () => {
   if (!remoteCode) return;
   try {
-    const outcome = await native('lookup', { code: remoteCode });
+    const outcome = await referral('lookup', { code: remoteCode });
     if (outcome.friendScore == null) announce('Друг ещё не закончил этот оттиск.');
     else showComparison(`У тебя ${outcome.ownerScore} · ответ друга ${outcome.friendScore}`);
   } catch {
@@ -351,7 +357,7 @@ view['check-share'].addEventListener('click', async () => {
   }
 });
 view['send-share'].addEventListener('click', () => {
-  if (!remoteCode) return;
+  if (!view['share-url'].value) return;
   const target = new URL('https://t.me/share/url');
   target.searchParams.set('url', view['share-url'].value);
   telegram?.openTelegramLink?.(target.href);
@@ -375,19 +381,19 @@ async function initialize() {
   }).catch(() => {});
 }
 
-view.start.disabled = pendingInvite;
+view.start.disabled = launchPending;
 void initialize();
 void connectTelegram().then(async (client) => {
   telegram = client;
   if (!client) return;
   client.onEvent?.('deactivated', () => { stopped = true; pause(); });
   client.onEvent?.('activated', () => { stopped = false; });
-  const start = client.initDataUnsafe?.start_param;
-  if (!hasInvite(start)) return;
-  pendingInvite = true;
+  referral = createReferralClient(client);
+  if (!referral || !hasInvite(client.initDataUnsafe?.start_param)) return;
+  launchPending = true;
   view.start.disabled = true;
   try {
-    const invite = await native('lookup');
+    const invite = await referral('lookup');
     if (!invite?.seed || state !== 'ready') return;
     nativeChallenge = invite;
     browserChallenge = null;
@@ -395,4 +401,4 @@ void connectTelegram().then(async (client) => {
   } catch {
     announce('Этот тираж недоступен. Можно сыграть свой.');
   }
-}).finally(() => { pendingInvite = false; view.start.disabled = false; });
+}).finally(() => { launchPending = false; view.start.disabled = false; });

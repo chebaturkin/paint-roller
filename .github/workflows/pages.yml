@@ -26,7 +26,32 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Check the Serverless build
+        run: |
+          npm run build:telegram
+          grep -q "transport = 'serverless'" dist/game/runtime.js
       - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:browser -- --workers=3
+      - name: Check the Node container
+        env:
+          TELEGRAM_BOT_TOKEN: fixture-token-for-local-tests
+        run: |
+          docker build --tag valik-ci .
+          docker run --detach --name valik-ci --publish 127.0.0.1:4181:4181 \
+            --env TELEGRAM_BOT_TOKEN --volume valik-ci-data:/data valik-ci
+          trap 'docker rm --force valik-ci >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:4181/game/runtime.js | grep -q "transport = 'node'"
+          node --input-type=module <<'JS'
+          import { strict as assert } from 'node:assert';
+          import { signedTelegram } from './test/fixtures/sign-telegram.mjs';
+          const response = await fetch('http://127.0.0.1:4181/api/action', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ initData: signedTelegram(4001), action: 'open', data: { seed: '50415042' } })
+          });
+          assert.equal(response.status, 200);
+          assert.match((await response.json()).runId, /^[a-f0-9]{24}$/);
+          JS
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

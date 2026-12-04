@@ -1,0 +1,11 @@
+.git
+.tgcloud
+.env*
+.local
+node_modules
+dist
+playwright-report
+test-results
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

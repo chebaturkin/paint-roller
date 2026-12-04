@@ -12,7 +12,9 @@
     "start": "node scripts/serve.mjs",
     "test": "node --test test/*.test.mjs",
     "test:browser": "playwright test",
-    "deploy": "npm run build && tgcloud push"
+    "deploy": "npm run build:telegram && tgcloud push",
+    "build:telegram": "node scripts/build.mjs serverless",
+    "start:node": "node server.mjs"
   },
   "license": "UNLICENSED",
   "devDependencies": {

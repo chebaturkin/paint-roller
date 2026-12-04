@@ -1,10 +1,8 @@
 const launchParams = new URLSearchParams(location.hash.slice(1));
 const launchFromTelegram = launchParams.has('tgWebAppVersion') || launchParams.has('tgWebAppData');
-const signedData = new URLSearchParams(launchParams.get('tgWebAppData') ?? '');
 
 export const hasInvite = (code) => typeof code === 'string' && /^p_[a-f0-9]{24}$/.test(code);
-export const incomingInvite = hasInvite(window.Telegram?.WebApp?.initDataUnsafe?.start_param)
-  || hasInvite(signedData.get('start_param'));
+export const expectTelegramClient = launchFromTelegram || Boolean(window.Telegram?.WebApp?.initData);
 
 function loadClient() {
   if (window.Telegram?.WebApp || !launchFromTelegram) return Promise.resolve(window.Telegram?.WebApp ?? null);
@@ -15,7 +13,7 @@ function loadClient() {
       clearTimeout(deadline);
       resolve(window.Telegram?.WebApp ?? null);
     }
-    script.src = 'https://telegram.org/js/telegram-web-app.js?62';
+    script.src = 'https://telegram.org/js/telegram-web-app.js?65';
     script.addEventListener('load', done, { once: true });
     script.addEventListener('error', done, { once: true });
     document.head.append(script);

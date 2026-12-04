@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { DatabaseSync } from 'node:sqlite';
+import { openStore } from '../server/sqlite.mjs';
 import { test } from 'node:test';
 import { createEdition, DURATION, ROWS } from '../tgcloud/lib/engine.js';
 import { createReferrals } from '../tgcloud/lib/referrals.js';
@@ -9,24 +9,8 @@ const perfect = createEdition(seed).targets.map((point) => Math.round(point * 10
 const wrong = Array(ROWS).fill(0);
 
 function fixture(t) {
-  const sqlite = new DatabaseSync(':memory:');
-  t.after(() => sqlite.close());
-  sqlite.exec(`
-    CREATE TABLE runs (id TEXT PRIMARY KEY, player INTEGER NOT NULL, edition TEXT NOT NULL, ruleset INTEGER NOT NULL,
-      opened INTEGER NOT NULL, challenge TEXT, score INTEGER, completed INTEGER, first_round INTEGER);
-    CREATE UNIQUE INDEX idx_valik_first ON runs (player, first_round);
-    CREATE TABLE challenges (code TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL, owner INTEGER NOT NULL,
-      edition TEXT NOT NULL, score INTEGER NOT NULL, created INTEGER NOT NULL);
-  `);
-  const db = {
-    get: async (sql, args) => sqlite.prepare(sql).get(args),
-    run: async (sql, args) => {
-      const statement = sqlite.prepare(sql);
-      if (sql.includes('RETURNING')) return { rows: statement.all(args) };
-      statement.run(args);
-      return { rows: [] };
-    }
-  };
+  const db = openStore(':memory:');
+  t.after(() => db.close());
   let time = 0;
   const service = createReferrals(db, { clock: () => time, bot: 'PaintRollerBot' });
   const action = (player, name, input = {}, start = undefined) => service({ action: name, ...input }, { player, start });

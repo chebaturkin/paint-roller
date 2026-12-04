@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { createValikServer } from '../../server.mjs';
+import { signedTelegram, TEST_TOKEN } from '../fixtures/sign-telegram.mjs';
 
 async function press(page, type, xFraction = .5) {
   await page.locator('#press').evaluate((canvas, { type, xFraction }) => {
@@ -22,7 +24,7 @@ test('prints, exports, shares a seed and rematches in one click', async ({ page 
   expect(Number(await page.locator('#score').textContent())).toBeGreaterThan(10);
   expect(await page.locator('#impression').getAttribute('src')).toMatch(/^data:image\/png/);
   await expect(page.getByRole('link', { name: /Скачать PNG/ })).toHaveAttribute('download', 'valik-22334400.png');
-  await page.getByRole('button', { name: /Вызвать друга/ }).click();
+  await page.getByRole('button', { name: /Поделиться демо/ }).click();
   const invite = new URL(await page.locator('#share-url').inputValue());
   expect(invite.searchParams.get('edition')).toBe('22334400');
   expect(invite.searchParams.get('score')).toMatch(/^\d+$/);
@@ -51,6 +53,7 @@ test('stops sampling while hidden and resumes only on demand', async ({ page }) 
 });
 
 test('loads the Telegram edition, respects safe insets and uses the server comparison', async ({ page }) => {
+  await page.route('**/game/runtime.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "export const transport = 'serverless';" }));
   const code = 'p_aaaa0000aaaa0000aaaa0000';
   await page.addInitScript(({ code }) => {
     const events = new Map();
@@ -85,7 +88,83 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
   await page.getByRole('button', { name: 'Продолжить' }).click();
   await press(page, 'pointerdown');
   await expect(page.getByText('Автор вызова 77 · у тебя 53')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#score')).toHaveText('53');
   await page.getByRole('button', { name: /Вызвать друга/ }).click();
   await expect(page.locator('#share-url')).toHaveValue(`https://t.me/PaintRollerBot?startapp=${code}`);
   expect(await page.evaluate(() => window.valikTest.calls.find((input) => input.action === 'open'))).toEqual({ action: 'open', seed: '1122aabb' });
+});
+
+test('shares a plainly marked web demo inside Telegram without making a signed request', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.fixtureServerlessCalls = 0;
+    window.Telegram = { WebApp: {
+      initData: 'fixture-only', initDataUnsafe: { start_param: 'p_aaaa0000aaaa0000aaaa0000' },
+      openTelegramLink(url) { window.fixtureShareUrl = url; },
+      Serverless: { call(_endpoint, _input, callback) {
+        window.fixtureServerlessCalls++;
+        queueMicrotask(() => callback({ message: 'Should not be called for a demo' }));
+      } }
+    } };
+  });
+  const requests = [];
+  page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/action') requests.push(request.method()); });
+  await page.goto('/?edition=22334400');
+  await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
+  await press(page, 'pointerdown');
+  await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible({ timeout: 17_000 });
+  await page.getByRole('button', { name: /Поделиться демо/ }).click();
+  await expect(page.getByLabel('Ссылка на тираж в веб-демо')).toBeVisible();
+  const link = new URL(await page.locator('#share-url').inputValue());
+  expect(link.origin).toBe(new URL(page.url()).origin);
+  expect(link.searchParams.get('edition')).toBe('22334400');
+  expect(link.searchParams.get('score')).toMatch(/^\d+$/);
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  const sent = new URL(await page.evaluate(() => window.fixtureShareUrl));
+  expect(sent.searchParams.get('url')).toBe(link.href);
+  expect(await page.evaluate(() => window.fixtureServerlessCalls)).toBe(0);
+  expect(requests).toEqual([]);
+});
+
+test('passes an invite between two signed players through the real Node endpoint', async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const server = createValikServer({ token: TEST_TOKEN });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const author = signedTelegram(4001);
+  const guest = await browser.newPage({ viewport: page.viewportSize() ?? undefined });
+  try {
+    const calls = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/action') calls.push(request.postDataJSON());
+    });
+    await page.addInitScript((initData) => { window.Telegram = { WebApp: { initData } }; }, author);
+    await page.goto(base);
+    await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
+    await press(page, 'pointerdown');
+    await expect(page.getByRole('heading', { name: 'Оттиск готов.' })).toBeVisible({ timeout: 18_000 });
+    await page.getByRole('button', { name: /Вызвать друга/ }).click();
+    await expect(page.getByLabel('Ссылка на вызов в Telegram')).toBeVisible();
+    const link = new URL(await page.locator('#share-url').inputValue());
+    expect(link.hostname).toBe('t.me');
+    const start = link.searchParams.get('startapp');
+    expect(start).toMatch(/^p_[a-f0-9]{24}$/);
+    const ownerScore = Number(await page.locator('#score').textContent());
+    expect(calls.map(({ action }) => action)).toEqual(['open', 'finish', 'share']);
+    expect(calls[0]).toEqual({ initData: author, action: 'open', data: { seed: '50415042' } });
+
+    await guest.addInitScript(({ initData, start }) => {
+      window.Telegram = { WebApp: { initData, initDataUnsafe: { start_param: start } } };
+    }, { initData: signedTelegram(4002, { start }), start });
+    await guest.goto(base);
+    await expect(guest.getByText('Один тираж на двоих')).toBeVisible();
+    await expect(guest.locator('#edition-code')).toHaveText(await page.locator('#edition-code').textContent());
+    await press(guest, 'pointerdown', .55);
+    await expect(guest.locator('#comparison')).toHaveText(new RegExp(`^Автор вызова ${ownerScore} · у тебя [0-9]+$`), { timeout: 18_000 });
+    const friendScore = Number(await guest.locator('#score').textContent());
+    await page.getByRole('button', { name: 'Проверить ответ' }).click();
+    await expect(page.locator('#comparison')).toHaveText(`У тебя ${ownerScore} · ответ друга ${friendScore}`);
+  } finally {
+    await guest.close();
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
