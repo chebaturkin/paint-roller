@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Прижим и слои · игровые пробы</title>
+  <style>
+    :root {
+      --wall: #dad3c4;
+      --paper: #f7eede;
+      --ink: #20201b;
+      --quiet: #5d5547;
+      --rule: #817762;
+      --blue: #244b80;
+      --red: #a93624;
+      --accent: #f5bb48;
+      font: 16px/1.35 "Avenir Next", "Trebuchet MS", sans-serif;
+      color: var(--ink);
+      background: var(--wall);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-width: 280px; }
+    main { width: min(100% - 24px, 430px); margin: 16px auto 24px; }
+    p { margin: 0; }
+    button, a { color: inherit; font: inherit; -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+
+    nav { display: flex; gap: 6px; margin-bottom: 15px; }
+    nav a {
+      display: grid;
+      min-height: 44px;
+      align-items: center;
+      padding: 0 14px;
+      border: 1px solid var(--rule);
+      text-decoration: none;
+    }
+    nav a[aria-current="page"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+    h1 { margin: 0; font-size: clamp(2.4rem, 11vw, 3.4rem); line-height: .96; letter-spacing: -.075em; }
+    #instructions { margin: 9px 0 13px; max-width: 36ch; }
+
+    .readout {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 1px 0;
+      font: 700 .88rem/1.15 "SFMono-Regular", Consolas, monospace;
+    }
+    #timer { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+    .sheet {
+      position: relative;
+      overflow: hidden;
+      min-height: 255px;
+      background: var(--paper);
+      border: 1px solid var(--ink);
+      box-shadow: 3px 4px 0 #343028;
+    }
+    .press-sheet { display: grid; align-content: center; gap: 4px; padding: 15px 13px; }
+    .stripe { position: relative; height: 39px; }
+    .gate, .target, .inkline { position: absolute; inset-block: 0; left: 50%; translate: -50% 0; }
+    .gate { width: var(--edge); border: 1px solid #aa9d86; }
+    .target { width: calc(var(--edge) * .88); border-inline: 1px dashed #aa9d86; }
+    .stripe[data-current] .gate { border-color: var(--ink); background: #e9dcc443; }
+    .stripe[data-current] .target { border-color: var(--quiet); }
+    .inkline { inset-block: 2px; width: var(--coverage, 0%); background: var(--ink-color, var(--blue)); }
+    .stripe[data-result="spill"] .inkline {
+      background: repeating-linear-gradient(165deg, var(--blue) 0 3px, var(--red) 4px 5px, var(--blue) 6px 10px);
+      clip-path: polygon(0 43%, 4% 12%, 23% 4%, 45% 13%, 72% 1%, 95% 14%, 100% 58%, 94% 93%, 50% 90%, 12% 100%);
+    }
+    .stripe[data-result="miss"] .gate { border-style: dotted; }
+
+    #hold, #repeat {
+      width: 100%;
+      min-height: 58px;
+      margin-top: 12px;
+      padding: 9px 12px;
+      border: 1px solid var(--ink);
+      background: var(--accent);
+      font-weight: 750;
+      touch-action: none;
+      user-select: none;
+    }
+    #hold[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+    #hold[aria-disabled="true"] { background: transparent; color: var(--quiet); cursor: default; }
+
+    .stamp-sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 11px; }
+    .stamp-cell {
+      position: relative;
+      isolation: isolate;
+      min-height: 105px;
+      overflow: hidden;
+      border: 1px dashed var(--rule);
+      background: transparent;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .stamp-cell:active { background: #e9dcc4; }
+    .stamp-cell > span { position: absolute; inset: 12px 9px 24px; opacity: 0; pointer-events: none; }
+    .stamp-cell .blue { background: var(--blue); clip-path: polygon(0 0, 100% 0, 75% 100%, 0 100%); }
+    .stamp-cell .red { background: var(--red); border-radius: 50%; inset-inline: 15%; }
+    .stamp-cell[data-blue="true"] .blue, .stamp-cell[data-red="true"] .red { opacity: .94; mix-blend-mode: multiply; }
+    .stamp-cell[data-top="blue"] .blue { inset: 21px 16px 27px 9px; }
+    .stamp-cell[data-top="red"] .red { inset: 6px 8px 29px 21px; }
+    .stamp-cell .stain {
+      inset: 50% 0 24%;
+      rotate: -13deg;
+      background: repeating-linear-gradient(0deg, #252019 0 2px, #25201999 3px 4px, transparent 4px 6px);
+    }
+    .stamp-cell[data-stain="true"] .stain { opacity: .9; }
+    .stamp-cell small { position: absolute; inset: auto 2px 3px; font-size: .73rem; font-weight: 700; }
+    .stamp-guide { align-self: center; padding: 3px; color: var(--quiet); text-align: center; font-size: .79rem; }
+    #ink { display: inline-flex; gap: 6px; align-items: center; }
+    #spot { display: inline-block; width: .9em; height: .9em; background: var(--blue); border: 1px solid var(--ink); }
+    #spot[data-color="red"] { background: var(--red); border-radius: 50%; }
+    #feed { margin-top: 12px; color: var(--quiet); font-size: .82rem; }
+    #reload { display: block; width: 100%; height: 5px; background: var(--paper); border: 0; border-radius: 0; }
+    #reload::-webkit-progress-bar { background: var(--paper); }
+    #reload::-webkit-progress-value { background: var(--ink); }
+    #reload::-moz-progress-bar { background: var(--ink); }
+    #feedback { min-height: 2.7em; margin-top: 8px; font-weight: 650; }
+    #feedback[data-error="true"] { color: var(--red); }
+    #result { margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--rule); }
+    #score { font-size: 1.65rem; font-weight: 800; letter-spacing: -.035em; }
+    #previous { color: var(--quiet); font-size: .92rem; }
+    #next { margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Прототипы">
+      <a href="?mode=hold" id="link-hold">Прижим</a>
+      <a href="?mode=stamps" id="link-stamps">Слои</a>
+    </nav>
+    <h1 id="title"></h1>
+    <p id="instructions"></p>
+    <div class="readout">
+      <span id="step"></span>
+      <span id="ink" hidden><span id="spot" aria-hidden="true"></span><span id="ink-name"></span></span>
+      <span id="timer" aria-label="Осталось времени" hidden></span>
+    </div>
+    <div id="press-sheet" class="sheet press-sheet" role="img" aria-label="Лист с пятью полосами"></div>
+    <div id="stamp-sheet" class="sheet stamp-sheet" role="group" aria-label="Пять полей для штампов" hidden>
+      <div class="stamp-guide">Слой из двух красок</div>
+    </div>
+    <button id="hold" type="button" aria-pressed="false">Прижми и держи</button>
+    <div id="feed" hidden>
+      <progress id="reload" value="1" max="1" aria-label="Подача следующего штампа"></progress>
+      <span id="feed-state"></span>
+    </div>
+    <p id="feedback" aria-live="polite"></p>
+    <section id="result" aria-label="Результат" hidden>
+      <p id="score"></p>
+      <p id="previous" hidden></p>
+      <p id="next"></p>
+      <button id="repeat" type="button">Повторить тот же лист</button>
+    </section>
+  </main>
+  <script>
+    const get = id => document.getElementById(id);
+    const mode = new URLSearchParams(location.search).get("mode") === "stamps" ? "stamps" : "hold";
+    const isPress = mode === "hold";
+    const duration = isPress ? 14000 : 15000;
+    const bandTime = 2800;
+    const refill = 2000;
+    const inkLimit = 6;
+    const bands = [
+      { edge: 46, limit: 1200 },
+      { edge: 69, limit: 1000 },
+      { edge: 57, limit: 1150 },
+      { edge: 75, limit: 1000 },
+      { edge: 53, limit: 1250 },
+    ];
+    const overprint = [24, 16, 16, 24, 16];
+    const colors = { blue: "Синяя", red: "Красная" };
+    const marks = {
+      miss: ["Полоса пропущена.", 0],
+      thin: ["Слабый оттиск. Подержи дольше.", 0],
+      rich: ["Плотный край · +22", 22],
+      spill: ["Край залит. Отпусти раньше.", 3],
+    };
+
+    const pressSheet = get("press-sheet");
+    const stampSheet = get("stamp-sheet");
+    const holdButton = get("hold");
+    const inkBadge = get("ink");
+    const feedback = get("feedback");
+    const result = get("result");
+    const repeat = get("repeat");
+    const stripes = [];
+    const tiles = [];
+    let round;
+    let previousScore = null;
+    let frame = null;
+    let input = null;
+
+    get("link-" + mode).setAttribute("aria-current", "page");
+    get("title").textContent = isPress ? "Короткий прижим" : "Шесть штампов";
+    get("instructions").textContent = isPress
+      ? "Держи, чтобы краска растекалась. Отпусти у края. Плотный слой даёт больше очков."
+      : "Ставь штампы на поля. Две разные краски дают слой, пять заполненных полей дают +22.";
+    pressSheet.hidden = !isPress;
+    stampSheet.hidden = isPress;
+    holdButton.hidden = !isPress;
+    get("feed").hidden = isPress;
+    inkBadge.hidden = isPress;
+
+    function showFeedback(message, error = false) {
+      feedback.textContent = message;
+      feedback.dataset.error = String(error);
+    }
+
+    function prepareBoard() {
+      if (isPress) {
+        for (const [index, band] of bands.entries()) {
+          const stripe = document.createElement("div");
+          stripe.className = "stripe";
+          stripe.style.setProperty("--edge", band.edge + "%");
+          stripe.style.setProperty("--ink-color", index % 2 ? "var(--red)" : "var(--blue)");
+          stripe.innerHTML = '<div class="gate"></div><div class="target"></div><div class="inkline"></div>';
+          stripes.push(stripe);
+          pressSheet.append(stripe);
+        }
+        return;
+      }
+
+      for (const [index, bonus] of overprint.entries()) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "stamp-cell";
+        button.dataset.cell = index + 1;
+        button.innerHTML = '<span class="blue"></span><span class="red"></span><span class="stain"></span><small></small>';
+        button.querySelector("small").textContent = "+" + bonus;
+        button.addEventListener("click", () => stamp(index, performance.now()));
+        tiles.push(button);
+        stampSheet.insertBefore(button, stampSheet.lastElementChild);
+      }
+    }
+
+    function freshRound() {
+      return {
+        start: null,
+        ended: false,
+        score: 0,
+        band: 0,
+        heldAt: null,
+        prints: bands.map(() => null),
+        stamps: 0,
+        nextStamp: 0,
+        fields: overprint.map(() => ({ layers: [], stain: false })),
+        stampErrors: 0,
+      };
+    }
+
+    function paintBand(index, coverage, mark) {
+      const stripe = stripes[index];
+      stripe.style.setProperty("--coverage", Math.min(1.19, coverage) * bands[index].edge + "%");
+      if (mark) stripe.dataset.result = mark;
+      else delete stripe.dataset.result;
+    }
+
+    function deposit(now) {
+      const index = round.band;
+      if (round.heldAt === null) {
+        round.prints[index] = "miss";
+        paintBand(index, 0, "miss");
+        showFeedback(marks.miss[0], true);
+        return;
+      }
+
+      const coverage = (now - round.heldAt) / bands[index].limit;
+      const mark = coverage > 1 ? "spill" : coverage >= .88 ? "rich" : coverage >= .26 ? "clean" : "thin";
+      const cleanPoints = Math.round(coverage * 16);
+      const [message, points] = mark === "clean" ? ["Чистый слой · +" + cleanPoints, cleanPoints] : marks[mark];
+      round.score += points;
+      round.prints[index] = mark;
+      round.heldAt = null;
+      paintBand(index, mark === "spill" ? 1.19 : coverage, mark);
+      showFeedback(message, mark === "spill" || mark === "thin");
+    }
+
+    function advancePress(now) {
+      const elapsed = now - round.start;
+      while (round.band < Math.min(bands.length, Math.floor(elapsed / bandTime))) {
+        if (!round.prints[round.band]) deposit(round.start + (round.band + 1) * bandTime);
+        round.band++;
+      }
+      if (round.heldAt === null) return;
+      const coverage = (now - round.heldAt) / bands[round.band].limit;
+      if (coverage > 1) deposit(now);
+      else paintBand(round.band, Math.max(.035, coverage));
+    }
+
+    function updateTile(index) {
+      const button = tiles[index];
+      const { layers, stain } = round.fields[index];
+      button.dataset.layers = layers.length;
+      button.dataset.blue = String(layers.includes("blue"));
+      button.dataset.red = String(layers.includes("red"));
+      button.dataset.top = layers.at(-1) || "";
+      button.dataset.stain = String(stain);
+      const state = ["пусто", "один цвет", "два цвета"][layers.length];
+      button.setAttribute("aria-label", `Поле ${index + 1}, ${state}${stain ? ", пятно" : ""}, слой плюс ${overprint[index]}`);
+    }
+
+    function stamp(index, now) {
+      if (round.ended || now < round.nextStamp) return;
+      if (round.start !== null && now - round.start >= duration) {
+        finish();
+        return;
+      }
+      if (round.start === null) begin(now);
+      const color = round.stamps % 2 ? "red" : "blue";
+      const field = round.fields[index];
+      if (field.layers.includes(color)) {
+        field.stain = true;
+        round.stampErrors++;
+        round.score -= 8;
+        showFeedback("Та же краска. Пятно · −8", true);
+      } else {
+        const points = field.layers.length ? overprint[index] : 10;
+        field.layers.push(color);
+        round.score += points;
+        showFeedback((field.layers.length === 2 ? "Два слоя" : "Первый слой") + " · +" + points);
+      }
+      round.stamps++;
+      round.nextStamp = now + refill;
+      updateTile(index);
+      if (round.stamps === inkLimit) finish();
+      else render(now);
+    }
+
+    function render(now) {
+      const started = round.start !== null;
+      const seconds = started ? Math.max(0, duration - (now - round.start)) / 1000 : duration / 1000;
+      get("timer").hidden = !started || round.ended;
+      get("timer").textContent = seconds.toFixed(1).replace(".", ",") + " с";
+      if (isPress) {
+        for (const [index, stripe] of stripes.entries()) {
+          stripe.toggleAttribute("data-current", !round.ended && index === round.band);
+        }
+        const waiting = round.band < bands.length && Boolean(round.prints[round.band]);
+        holdButton.setAttribute("aria-pressed", String(round.heldAt !== null));
+        holdButton.setAttribute("aria-disabled", String(waiting));
+        holdButton.textContent = waiting ? "Жди следующую полосу" : round.heldAt === null ? "Прижми и держи" : "Отпусти у края";
+        get("step").textContent = round.ended ? "5 полос" : `Полоса ${round.band + 1} из 5`;
+      } else {
+        const color = round.stamps % 2 ? "red" : "blue";
+        const reloading = now < round.nextStamp;
+        get("spot").dataset.color = color;
+        get("ink-name").textContent = colors[color];
+        get("step").textContent = `Штампы ${round.stamps} из 6`;
+        get("reload").value = reloading ? 1 - (round.nextStamp - now) / refill : 1;
+        get("feed-state").textContent = reloading ? "Подача краски" : "Штамп готов";
+        for (const tile of tiles) tile.setAttribute("aria-disabled", String(reloading || round.ended));
+        inkBadge.hidden = round.ended;
+      }
+    }
+
+    function outcomeText(covered) {
+      if (isPress) {
+        if (round.prints.includes("spill")) return "Залит край. На той же полосе отпусти раньше.";
+        if (round.prints.some(mark => mark === "thin" || mark === "miss")) return "На листе остались просветы. Начни раньше или подержи дольше.";
+        return "Поля чистые. На следующем листе попробуй добавить плотности.";
+      }
+      if (round.stampErrors) return "Та же краска оставила пятно. Для второго слоя нужна другая краска.";
+      if (covered === overprint.length) return "Все пять полей заполнены · +22.";
+      return "Попробуй заполнить весь лист или собрать больше двойных слоёв.";
+    }
+
+    function finish() {
+      round.ended = true;
+      cancelAnimationFrame(frame);
+      frame = null;
+      const covered = round.fields.filter(field => field.layers.length).length;
+      if (!isPress && covered === overprint.length) round.score += 22;
+      render(round.start + duration);
+      holdButton.hidden = true;
+      get("feed").hidden = true;
+      feedback.hidden = true;
+      const unit = { one: "очко", few: "очка", many: "очков" }[new Intl.PluralRules("ru").select(round.score)];
+      get("score").textContent = round.score + " " + unit;
+      get("previous").hidden = previousScore === null;
+      get("previous").textContent = "Предыдущий результат " + previousScore;
+      get("next").textContent = outcomeText(covered);
+      previousScore = round.score;
+      result.hidden = false;
+    }
+
+    function update(now) {
+      if (round.ended) return;
+      if (isPress) advancePress(now);
+      if (now - round.start >= duration) finish();
+      else {
+        render(now);
+        frame = requestAnimationFrame(update);
+      }
+    }
+
+    function begin(now) {
+      round.start = now;
+      frame = requestAnimationFrame(update);
+    }
+
+    function beginHold(trigger, now) {
+      if (round.ended || input !== null) return false;
+      if (round.start === null) begin(now);
+      advancePress(now);
+      if (round.band === bands.length || round.prints[round.band]) return false;
+      input = trigger;
+      round.heldAt = now;
+      paintBand(round.band, .035);
+      showFeedback("Краска на листе.");
+      render(now);
+      return true;
+    }
+
+    function releaseHold(trigger, now, cancelled = false) {
+      if (input !== trigger) return;
+      input = null;
+      if (round.ended) return;
+      advancePress(now);
+      if (round.heldAt !== null) {
+        if (cancelled) {
+          round.heldAt = null;
+          paintBand(round.band, 0);
+          showFeedback("Прижим прерван.");
+        } else deposit(now);
+      }
+      render(Math.min(now, round.start + duration));
+    }
+
+    function reset(now) {
+      round = freshRound();
+      input = null;
+      result.hidden = true;
+      feedback.hidden = false;
+      holdButton.hidden = !isPress;
+      get("feed").hidden = isPress;
+      stripes.forEach((stripe, index) => paintBand(index, 0));
+      tiles.forEach((tile, index) => updateTile(index));
+      showFeedback(isPress ? "Первая полоса начнётся с касания." : "Коснись поля, чтобы начать.");
+      render(now);
+    }
+
+    holdButton.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !beginHold(event.pointerId, performance.now())) return;
+      holdButton.setPointerCapture(event.pointerId);
+    });
+    holdButton.addEventListener("pointerup", event => releaseHold(event.pointerId, performance.now()));
+    holdButton.addEventListener("pointercancel", event => releaseHold(event.pointerId, performance.now(), true));
+    holdButton.addEventListener("lostpointercapture", event => releaseHold(event.pointerId, performance.now(), true));
+    holdButton.addEventListener("keydown", event => {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (!event.repeat) beginHold(event.key, performance.now());
+    });
+    holdButton.addEventListener("keyup", event => releaseHold(event.key, performance.now()));
+    holdButton.addEventListener("blur", () => {
+      if (typeof input === "string") releaseHold(input, performance.now(), true);
+    });
+    repeat.addEventListener("click", () => {
+      reset(performance.now());
+      (isPress ? holdButton : tiles[0]).focus({ preventScroll: true });
+    });
+    prepareBoard();
+    reset(performance.now());
+  </script>
+</body>
+</html>
