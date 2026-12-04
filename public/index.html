@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#eee8d8">
+  <meta name="theme-color" content="#f6ecd9">
   <meta name="description" content="Три прижима, один лист. Напечатай свой оттиск и вызови друга на тот же лист.">
   <title>Hold to Print — печатная аркада</title>
-  <link rel="icon" href="./assets/mark.png" type="image/png">
+  <link rel="icon" href="./assets/hold-mark.png" type="image/png">
   <link rel="stylesheet" href="./hold.css">
   <script type="module" src="./hold/app.js"></script>
 </head>
@@ -33,27 +33,32 @@
   <main class="wrap">
     <section class="play-layout" id="panel-play" aria-labelledby="sheet-title">
       <div class="sheet-heading">
-        <p class="folio" id="sheet-kicker">Кампания</p>
+        <p class="folio" id="sheet-kicker">Лист 1 из 6</p>
         <h1 id="sheet-title">Три круга</h1>
-        <p class="sheet-description" id="sheet-description">Заполни контур за три прижима. Чем дольше держишь, тем шире расходится краска.</p>
+        <p class="sheet-description" id="sheet-description">Закрой три круга. У каждого свой размер.</p>
       </div>
+
+      <p class="print-instruction" id="print-instruction">
+        <strong>Прижми и отпусти</strong>
+        <span>Дольше держишь — шире пятно.</span>
+      </p>
 
       <div class="paper-bed">
         <div id="paper">
-          <canvas id="surface" width="1000" height="1000" tabindex="0" aria-labelledby="paper-description">Печатный лист</canvas>
+          <canvas id="surface" width="1000" height="1000" tabindex="0" aria-labelledby="paper-description" aria-describedby="print-instruction input-status">Печатный лист</canvas>
         </div>
         <span class="registration" aria-hidden="true"></span>
         <span class="registration" aria-hidden="true"></span>
       </div>
       <p class="sr-only" id="paper-description">Печатный лист. Стрелки перемещают курсор. Удерживай пробел и отпусти его, чтобы поставить оттиск.</p>
 
-      <div class="run-meta">
+      <div class="run-meta" id="run-meta">
         <div class="run-meter">
-          <span id="press-count">0 из 3</span>
+          <span id="press-count">0 из 3 прижимов</span>
           <progress id="press-progress" value="0" max="3" aria-label="Поставлено оттисков"></progress>
         </div>
-        <p id="best" class="best">Рекорд <span aria-label="пока нет">—</span></p>
-        <p id="input-status" class="input-status" role="status">Прижми в выбранной точке и отпусти.</p>
+        <p id="best" class="best" hidden></p>
+        <p id="input-status" class="input-status" role="status"></p>
       </div>
 
       <section id="result" class="result" aria-labelledby="result-title" hidden>
@@ -62,17 +67,17 @@
           <p class="result-score"><strong id="score">0</strong><span>из 100</span></p>
           <p id="medal" class="medal"></p>
         </div>
-        <dl class="print-quality">
-          <div><dt>Покрытие</dt><dd id="coverage">0%</dd></div>
-          <div><dt>Чистота краёв</dt><dd id="clean">0%</dd></div>
-        </dl>
-        <p id="result-advice" class="result-advice"></p>
         <p id="comparison" class="comparison" role="status" hidden></p>
 
         <div class="actions">
           <button type="button" id="retry" class="action action-primary">Повторить</button>
           <button type="button" id="next-level" class="action">Следующий лист <span aria-hidden="true">→</span></button>
         </div>
+        <dl class="print-quality">
+          <div><dt>Покрытие</dt><dd id="coverage">0%</dd></div>
+          <div><dt>Чистота краёв</dt><dd id="clean">0%</dd></div>
+        </dl>
+        <p id="result-advice" class="result-advice"></p>
         <div class="result-tools">
           <button type="button" id="analysis" class="tool" aria-controls="surface analysis-key" aria-pressed="false">Разбор</button>
           <button type="button" id="replay" class="tool">Повтор хода</button>

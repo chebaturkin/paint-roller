@@ -81,16 +81,15 @@ function makeTarget(shapes) {
 function makeGuide(ctx, target) {
   ctx.clearRect(0, 0, BOARD, BOARD);
   ctx.save();
-  ctx.strokeStyle = '#786557';
-  ctx.lineWidth = 11;
-  ctx.lineCap = 'round';
-  ctx.setLineDash([12, 14]);
+  ctx.strokeStyle = '#963f2e';
+  ctx.lineWidth = 9;
+  ctx.setLineDash([16, 11]);
   ctx.stroke(target);
   // The cut removes dashes within overlapping shapes and leaves the union's outside edge.
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fill(target);
   ctx.globalCompositeOperation = 'destination-over';
-  ctx.fillStyle = 'rgba(111,79,51,.055)';
+  ctx.fillStyle = 'rgba(171,59,39,.065)';
   ctx.fill(target);
   ctx.restore();
 }

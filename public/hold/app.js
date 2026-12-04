@@ -28,7 +28,6 @@ function boot() {
   const feedback = createPrintFeedback();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const profile = loadProfile();
-  const readyLabel = 'Прижми в выбранной точке. Чем дольше держишь, тем шире след.';
   const sections = [...document.querySelectorAll('[data-panel]')];
   const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' });
   const lastPrint = button('Последний оттиск', 'action');
@@ -70,7 +69,7 @@ function boot() {
   }
 
   function updateMeter(count) {
-    el('press-count').textContent = `${count} из ${PRESS_COUNT}`;
+    el('press-count').textContent = `${count} из ${PRESS_COUNT} прижимов`;
     el('press-progress').value = count;
     surface.dataset.count = count;
   }
@@ -92,16 +91,17 @@ function boot() {
     const { sheet } = run;
     const match = inviteOnSheet(sheet);
     el('sheet-kicker').textContent = match
-      ? `${match.verified ? 'Вызов друга' : 'Веб-вызов'} · ${match.item.score} очков`
-      : sheet.date ? `Лист дня · ${formatDate.format(new Date(sheet.date + 'T00:00:00Z'))}` : `Лист ${sheet.key.slice(1)} из ${LEVELS.length}`;
+      ? `${match.verified ? 'Вызов друга' : 'Веб-вызов'} · ${match.item.score} из 100`
+      : sheet.date ? `Лист дня · ${formatDate.format(new Date(sheet.date + 'T00:00:00Z'))}`
+        : `Лист ${sheet.key.slice(1)} из ${LEVELS.length}`;
     el('sheet-title').textContent = sheet.name;
     el('sheet-description').textContent = sheet.objective;
     const targets = sheet.shapes.map((shape, index) =>
       `Форма ${index + 1}, центр ${Math.round(shape.x / 10)}% слева и ${Math.round(shape.y / 10)}% сверху, ширина ${Math.round(shape.rx / 5)}%, высота ${Math.round(shape.ry / 5)}%`);
     el('paper-description').textContent = `Печатный лист «${sheet.name}». ${targets.join('. ')}. Стрелки перемещают курсор с шагом 2%. С Shift шаг 5%. Удерживай пробел и отпусти, чтобы поставить оттиск, или выбери параметры в разделе «Другой способ печатать».`;
     const best = profile.best[sheet.key];
-    el('best').textContent = best ? `Рекорд ${best.score} из 100` : 'Рекорд —';
-    surface.setAttribute('aria-describedby', 'input-status');
+    el('best').hidden = !best;
+    el('best').textContent = best ? `Рекорд ${best.score}` : '';
   }
 
   function setPanel(name) {
@@ -137,14 +137,17 @@ function boot() {
     analysis = false;
     issuedLink = null;
     surface.dataset.phase = 'ready';
+    surface.setAttribute('aria-describedby', 'print-instruction input-status');
     el('result').hidden = true;
+    el('print-instruction').hidden = false;
+    el('run-meta').hidden = false;
     el('manual').hidden = false;
     el('share-panel').hidden = true;
     el('analysis').setAttribute('aria-pressed', 'false');
     updateMeter(0);
     setHeading();
     paint();
-    status(openingInvite ? 'Открываем лист вызова…' : readyLabel);
+    status(openingInvite ? 'Открываем лист вызова…' : '');
     setPanel('play');
     if (focus) surface.focus();
   }
@@ -156,7 +159,7 @@ function boot() {
     feedback.prime(profile.settings.sound);
     pressed = { ...point, trigger, start: now, lastDraw: -Infinity };
     surface.dataset.phase = 'holding';
-    status('Удерживай. Краска расходится к краям.');
+    status('Отпусти, когда пятно заполнит контур.');
     animatePress(now);
     return true;
   }
@@ -177,7 +180,7 @@ function boot() {
     pressed = null;
     if (typeof trigger === 'number' && surface.hasPointerCapture?.(trigger)) surface.releasePointerCapture(trigger);
     surface.dataset.phase = 'ready';
-    status('Прижим прерван. Можно выбрать точку снова.');
+    status('Прижим отменён. Выбери точку снова.');
     paint();
   }
 
@@ -204,16 +207,16 @@ function boot() {
       return;
     }
     surface.dataset.phase = 'ready';
-    status(`Поставлено ${run.trace.length} из ${PRESS_COUNT}. Выбери следующую точку.`);
+    status('Выбери следующую точку.');
     paint();
   }
 
   function note(item) {
-    if (item.coverage >= 95 && item.clean >= 95) return 'Лист почти целиком заполнен, края чистые.';
-    if (item.coverage < 80 && item.clean < 82) return 'Часть формы пуста, часть краски ушла на поля. Открой разбор, чтобы увидеть оба места.';
-    if (item.clean < 86) return 'Краска вышла за контур. На залитых участках попробуй отпустить раньше или сдвинуть точку.';
-    if (item.coverage < 94) return 'В контуре остались просветы. Смести прижим к пропуску или подержи дольше.';
-    return 'Попробуй точнее распределить три прижима по контуру.';
+    if (item.coverage >= 95 && item.clean >= 95) return 'Почти сплошная печать. Края чистые.';
+    if (item.coverage < 80 && item.clean < 82) return 'Разбор покажет просветы и краску на полях.';
+    if (item.clean < 86) return 'На залитых участках отпусти раньше или смести прижим.';
+    if (item.coverage < 94) return 'Прижми ближе к просвету или подержи дольше.';
+    return 'Распредели краску по контуру тремя прижимами.';
   }
 
   function finalize() {
@@ -228,9 +231,12 @@ function boot() {
   function showResult(item, { record = false, stored = true, played = null } = {}) {
     result = { item, played, verified: null, busy: false, stored };
     surface.dataset.phase = 'result';
+    surface.setAttribute('aria-describedby', 'result-title');
     analysis = false;
     el('analysis').setAttribute('aria-pressed', 'false');
     el('result').hidden = false;
+    el('print-instruction').hidden = true;
+    el('run-meta').hidden = true;
     el('manual').hidden = true;
     el('share-panel').hidden = true;
     el('retry-sync').hidden = true;
@@ -247,7 +253,6 @@ function boot() {
     el('save-png').href = renderer.png({ sheet: run.sheet, trace: item.trace, palette: item.palette });
     setHeading();
     updateMeter(PRESS_COUNT);
-    status('Три оттиска на листе.');
     updateComparison();
     paint();
     el('result-title').focus();
@@ -702,7 +707,7 @@ function boot() {
 
   async function connect() {
     telegram = await connectTelegram({
-      color: '#eee8d8',
+      color: getComputedStyle(document.documentElement).getPropertyValue('--desk').trim(),
       lockVerticalSwipes: false,
       onLateReady: () => void connect()
     }).catch(() => null);
@@ -733,7 +738,7 @@ function boot() {
       }
     } else if (openingInvite) announce('Вызов открывается в подключённом мини-приложении Telegram.');
     openingInvite = false;
-    if (!result && !run.trace.length) status(readyLabel);
+    if (!result && !run.trace.length && !pressed) status('');
     if (result?.played && !result.verified && network.signed) result.verification = submit(result);
     else if (!result && (pressed || run.trace.length)) setTicket(run);
     if (panel === 'rank') void showRank();

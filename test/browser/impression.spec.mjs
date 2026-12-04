@@ -305,10 +305,10 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await telegramContext(page, 8305);
     await page.goto(mount.url);
     const assets = ['/print/hold.css', '/print/hold/rules.js', '/print/game/runtime.js',
-      '/print/assets/manrope-cyrillic-wght-normal.woff2'];
+      '/print/assets/manrope-cyrillic-wght-normal.woff2', '/print/assets/bitter-cyrillic-wght-normal.woff2'];
     await expect.poll(() => assets.filter(path => !loaded.has(path))).toEqual([]);
     const icon = await page.locator('link[rel=icon]').evaluate(link => link.href);
-    expect(new URL(icon).pathname).toBe('/print/assets/mark.png');
+    expect(new URL(icon).pathname).toBe('/print/assets/hold-mark.png');
     expect((await page.request.get(icon)).ok()).toBe(true);
 
     const todayResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/api/today'));

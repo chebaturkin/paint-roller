@@ -64,9 +64,10 @@ npx tgcloud migrate --dry-run
 
 ## Материалы проекта
 
-- [Дизайн, движение, правила и исследование](docs/hold-to-print.md)
+- [Правила игры и исследование](docs/hold-to-print.md)
+- [Дизайн-система Hold to Print](docs/design-system.md) · [Визуальные референсы](docs/visual-references.md) · [Кадры до и после](docs/review/hold-to-print/README.md)
 - [Тексты, аватар и баннер для Telegram](docs/telegram/README.md)
 - [Локальные прототипы механик и источники](prototype/README.md)
-- Классический «Валик» доступен по `/classic.html`. Старые веб-ссылки с `edition` и Telegram-приглашения с `p_` открывают классическую версию. [Механика исходного оттиска](docs/design.md) · [Исходная дизайн-система](docs/design-system.md)
+- Классический «Валик» доступен по `/classic.html`. Старые веб-ссылки с `edition` и Telegram-приглашения с `p_` открывают классическую версию. [Механика исходного оттиска](docs/design.md) · [Дизайн-система классического «Валика»](docs/classic-design-system.md)
 
 Шрифт Manrope распространяется по SIL Open Font License 1.1. Лицензия входит в сборку. [Manrope](https://github.com/sharanda/manrope)
