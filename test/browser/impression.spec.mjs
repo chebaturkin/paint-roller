@@ -17,6 +17,12 @@ const campaign = [
   [[240, 273, 430], [735, 304, 411], [622, 715, 761]]
 ];
 
+async function openSection(page, name) {
+  const modes = page.getByRole('button', { name: 'Режимы', exact: true });
+  if (await modes.isVisible() && await modes.getAttribute('aria-expanded') === 'false') await modes.click();
+  await page.getByRole('navigation', { name: 'Разделы игры' }).getByRole('button', { name, exact: true }).click();
+}
+
 async function state(page, phase, count) {
   await expect(page.locator('#surface')).toHaveAttribute('data-phase', phase);
   if (count != null) await expect(page.locator('#press-progress')).toHaveJSProperty('value', count);
@@ -93,16 +99,16 @@ test('three releases produce a saved print, replay the identical PNG and unlock 
   await page.getByRole('button', { name: 'Следующий прижим' }).click();
   expect(await pixels(page)).toBe(digest(png));
 
-  await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+  await openSection(page, 'Уровни');
   await expect(page.locator('[data-level=l2]')).toBeEnabled();
   await expect(page.locator('[data-level=l3]')).toBeDisabled();
-  await page.getByRole('button', { name: 'Краски', exact: true }).click();
+  await openSection(page, 'Краски');
   await expect(page.locator('[data-palette=vermilion]')).toBeEnabled();
   await expect(page.locator('[data-palette=ochre]')).toBeDisabled();
   await page.locator('[data-palette=vermilion]').click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Ступени' })).toBeVisible();
-  await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+  await openSection(page, 'Уровни');
   await page.getByRole('button', { name: 'Последний оттиск' }).click();
   expect(digest(await page.locator('#save-png').getAttribute('href'))).toBe(digest(png));
   await expect(page.locator('#result-title')).toHaveText('Сохранённый оттиск');
@@ -120,7 +126,7 @@ test('keyboard positioning, daily leaf and the shareable offline challenge point
   await page.keyboard.up('Space');
   await state(page, 'ready', 1);
 
-  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await openSection(page, 'Сегодня');
   const day = await page.locator('#daily-title').innerText();
   await page.getByRole('button', { name: 'Печатать', exact: true }).click();
   await expect(page.locator('#sheet-kicker')).toContainText('Лист дня');
@@ -137,7 +143,7 @@ test('keyboard positioning, daily leaf and the shareable offline challenge point
   await state(page, 'ready', 0);
   await manualPrint(page, corners);
   await expect(page.locator('#comparison')).toContainText('Веб-вызов');
-  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await openSection(page, 'Сегодня');
   await expect(page.locator('#daily-title')).toHaveText(day);
 });
 
@@ -186,7 +192,7 @@ test('all six campaign sheets can be finished in sequence and unlock every ink',
     if (index < campaign.length - 1) await page.locator('#next-level').click();
   }
   await expect(page.locator('#next-level')).toBeHidden();
-  await page.getByRole('button', { name: 'Краски', exact: true }).click();
+  await openSection(page, 'Краски');
   await expect(page.locator('#collection-status')).toContainText('18 из 18');
   await expect(page.locator('[data-palette=ochre]')).toBeEnabled();
 });
@@ -212,13 +218,13 @@ test('a later daily print in a second tab keeps the campaign medal already saved
     await page.goto('/');
     await second.goto('/');
     await manualPrint(page, precise);
-    await second.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    await openSection(second, 'Сегодня');
     await second.getByRole('button', { name: 'Печатать', exact: true }).click();
     await manualPrint(second, corners);
     await second.reload();
-    await second.getByRole('button', { name: 'Уровни', exact: true }).click();
+    await openSection(second, 'Уровни');
     await expect(second.locator('[data-level=l2]')).toBeEnabled();
-    await second.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    await openSection(second, 'Сегодня');
     await expect(second.locator('#daily-best')).toContainText('из 100');
   } finally {
     await second.close();
@@ -228,7 +234,7 @@ test('a later daily print in a second tab keeps the campaign medal already saved
 test('a daily screen left open switches to the new sheet when play starts after midnight UTC', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-03-30T23:59:30Z') });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await openSection(page, 'Сегодня');
   await expect(page.locator('#daily-date')).toContainText('30 марта');
   await page.clock.setSystemTime(new Date('2026-03-31T00:00:10Z'));
   await page.getByRole('button', { name: 'Печатать', exact: true }).click();
@@ -312,7 +318,7 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     expect((await page.request.get(icon)).ok()).toBe(true);
 
     const todayResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/api/today'));
-    await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    await openSection(page, 'Сегодня');
     const today = await todayResponse;
     expect(new URL(today.url()).pathname).toBe('/print/api/today');
     expect(today.ok()).toBe(true);
@@ -340,7 +346,7 @@ test('a shared Node listener serves the game, signed invites and public ranking 
     await web.goto(await page.locator('#share-url').inputValue());
     await expect(web.locator('#sheet-kicker')).toContainText('Веб-вызов');
     await expect(web.locator('#sheet-title')).toHaveText(title);
-    await web.getByRole('button', { name: 'Рейтинг', exact: true }).click();
+    await openSection(web, 'Рейтинг');
     await expect(web.locator('#rank-sheet')).toHaveValue(sheet);
     await expect(web.locator('#rank-rows li')).toHaveCount(2);
     expect(mount.game.address()).toBeNull();
@@ -380,7 +386,7 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
 
     await page.getByRole('button', { name: 'Проверить ответ' }).click();
     await expect(page.locator('#comparison')).toContainText('лучший ответ друга');
-    await page.getByRole('button', { name: 'Рейтинг', exact: true }).click();
+    await openSection(page, 'Рейтинг');
     await expect(page.locator('#rank-rows li')).toHaveCount(2);
     await expect(page.locator('#rank-status')).toContainText('Твой подтверждённый рекорд');
     const publicResponse = await fetch(url + 'api/leaderboard?sheet=l1');
@@ -390,7 +396,7 @@ test('a signed invite fixes the sheet, records a friend response and ranks both 
     expect(publicRank.entries.every(row => !('own' in row) && /^Печатник [0-9A-F]{6}$/u.test(row.label))).toBe(true);
 
     await page.reload();
-    await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+    await openSection(page, 'Уровни');
     await page.getByRole('button', { name: 'Последний оттиск' }).click();
     await page.getByRole('button', { name: 'Вызвать друга' }).click();
     await expect(page.locator('#share-url')).toHaveValue(link.href);

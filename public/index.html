@@ -11,26 +11,8 @@
   <script type="module" src="./hold/app.js"></script>
 </head>
 <body>
-  <header class="masthead wrap">
-    <div class="wordmark"><span class="wordmark-sign" aria-hidden="true"></span><span lang="en">Hold to Print</span></div>
-    <nav class="sections" aria-label="Разделы игры">
-      <button type="button" data-panel="play" aria-controls="panel-play" aria-current="page">Лист</button>
-      <button type="button" data-panel="campaign" aria-controls="panel-campaign">Уровни</button>
-      <button type="button" data-panel="daily" aria-controls="panel-daily">Сегодня</button>
-      <button type="button" data-panel="rank" aria-controls="panel-rank">Рейтинг</button>
-      <button type="button" data-panel="collection" aria-controls="panel-collection">Краски</button>
-    </nav>
-    <div class="preferences">
-      <button type="button" class="icon-button" id="sound" aria-label="Звук" title="Звук" aria-pressed="false">
-        <span class="sound-symbol" aria-hidden="true"></span>
-      </button>
-      <button type="button" class="icon-button" id="haptics" aria-label="Вибрация" title="Вибрация" aria-pressed="false">
-        <span class="haptics-symbol" aria-hidden="true"></span>
-      </button>
-    </div>
-  </header>
-
-  <main class="wrap panel-stack">
+  <main class="wrap panel-stack" id="print-main">
+    <button type="button" id="back-to-print" class="tool" hidden><span aria-hidden="true">←</span> К листу</button>
     <section class="play-layout" id="panel-play" aria-labelledby="sheet-title">
       <div class="sheet-heading">
         <p class="folio" id="sheet-kicker">Лист 1 из 6</p>
@@ -124,13 +106,13 @@
     </section>
 
     <section id="panel-campaign" class="library-panel" aria-labelledby="campaign-title" hidden>
-      <h2 class="panel-title" id="campaign-title">Уровни</h2>
+      <h2 class="panel-title" id="campaign-title" tabindex="-1">Уровни</h2>
       <ol class="catalogue" id="campaign-list" role="list"></ol>
     </section>
 
     <section id="panel-daily" class="library-panel" aria-labelledby="daily-title" hidden>
       <p class="folio" id="daily-date"></p>
-      <h2 class="panel-title" id="daily-title">Лист дня</h2>
+      <h2 class="panel-title" id="daily-title" tabindex="-1">Лист дня</h2>
       <p class="panel-description" id="daily-description"></p>
       <p id="daily-best" class="best"></p>
       <div class="actions daily-actions">
@@ -140,7 +122,7 @@
     </section>
 
     <section id="panel-rank" class="library-panel" aria-labelledby="rank-title" hidden>
-      <h2 class="panel-title" id="rank-title">Рейтинг</h2>
+      <h2 class="panel-title" id="rank-title" tabindex="-1">Рейтинг</h2>
       <div class="rank-filter">
         <label for="rank-sheet">Лист</label>
         <select id="rank-sheet"></select>
@@ -150,11 +132,31 @@
     </section>
 
     <section id="panel-collection" class="library-panel" aria-labelledby="collection-title" hidden>
-      <h2 class="panel-title" id="collection-title">Краски</h2>
+      <h2 class="panel-title" id="collection-title" tabindex="-1">Краски</h2>
       <p id="collection-status" class="panel-description" role="status"></p>
       <ul class="catalogue" id="palette-list" role="list"></ul>
     </section>
   </main>
+
+  <header class="masthead wrap" id="print-toolbar">
+    <div class="wordmark"><span class="wordmark-sign" aria-hidden="true"></span><span lang="en">Hold to Print</span></div>
+    <button type="button" class="tool modes-toggle" id="modes-toggle" aria-controls="print-sections" aria-expanded="false">Режимы</button>
+    <nav class="sections" id="print-sections" aria-label="Разделы игры" hidden>
+      <button type="button" data-panel="play" aria-controls="panel-play" aria-current="page">Лист</button>
+      <button type="button" data-panel="campaign" aria-controls="panel-campaign">Уровни</button>
+      <button type="button" data-panel="daily" aria-controls="panel-daily">Сегодня</button>
+      <button type="button" data-panel="rank" aria-controls="panel-rank">Рейтинг</button>
+      <button type="button" data-panel="collection" aria-controls="panel-collection">Краски</button>
+    </nav>
+    <div class="preferences">
+      <button type="button" class="icon-button" id="sound" aria-label="Звук" title="Звук" aria-pressed="false">
+        <span class="sound-symbol" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="icon-button" id="haptics" aria-label="Вибрация" title="Вибрация" aria-pressed="false">
+        <span class="haptics-symbol" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
 
   <p class="sr-only" id="announcement" role="status"></p>
   <noscript><p class="notice wrap">Чтобы печатать, включи JavaScript.</p></noscript>

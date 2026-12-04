@@ -31,6 +31,11 @@ function boot() {
   const motion = printMotion(reduced, document.querySelector('.paper-bed'), el('press-roller'), el('print-lift'));
   const profile = loadProfile();
   const sections = [...document.querySelectorAll('[data-panel]')];
+  const compact = matchMedia('(max-width: 799px)');
+  const toolbar = el('print-toolbar');
+  const sectionList = el('print-sections');
+  const modesToggle = el('modes-toggle');
+  const backToPrint = el('back-to-print');
   const formatDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeZone: 'UTC' });
   const lastPrint = button('Последний оттиск', 'action');
   lastPrint.hidden = true;
@@ -53,6 +58,7 @@ function boot() {
   let rankSequence = 0;
   let cursor = null;
   let issuedLink = null;
+  let modesOpen = false;
 
   function button(label, className = '') {
     const item = document.createElement('button');
@@ -119,6 +125,7 @@ function boot() {
       rankSequence++;
     }
     panel = name;
+    backToPrint.hidden = name === 'play';
     for (const control of sections) {
       const selected = control.dataset.panel === name;
       if (selected) control.setAttribute('aria-current', 'page');
@@ -129,6 +136,23 @@ function boot() {
     if (name === 'daily') showDaily();
     if (name === 'rank') void showRank();
     if (name === 'collection') showCollection();
+  }
+
+  function setModes(open) {
+    modesOpen = open;
+    modesToggle.setAttribute('aria-expanded', String(open));
+    motion.show(sectionList, !compact.matches || open, compact.matches);
+  }
+
+  function placeToolbar() {
+    const main = el('print-main');
+    const oldFocus = document.activeElement;
+    if (compact.matches && main.nextElementSibling !== toolbar) main.after(toolbar);
+    if (!compact.matches && toolbar.nextElementSibling !== main) main.before(toolbar);
+    setModes(false);
+    if (compact.matches && sectionList.contains(oldFocus)) focusNear(modesToggle);
+    else if (!compact.matches && oldFocus === modesToggle) focusNear(sections.find(control => control.dataset.panel === panel));
+    else if (toolbar.contains(oldFocus) && oldFocus !== document.activeElement) oldFocus.focus({ preventScroll: true });
   }
 
   function setTicket(target) {
@@ -635,6 +659,11 @@ function boot() {
     if (event.key === 'Escape') {
       cancelPress();
       stopReplay();
+      if (modesOpen) {
+        focusNear(modesToggle);
+        setModes(false);
+        return;
+      }
       if (issuedLink && !el('share-panel').hidden) {
         issuedLink = null;
         focusNear(el('challenge'));
@@ -652,7 +681,24 @@ function boot() {
     const now = performance.now();
     deposit(Number(el('position-x').value), Number(el('position-y').value), Number(el('pressure').value), now, now);
   });
-  sections.forEach(control => control.addEventListener('click', () => setPanel(control.dataset.panel)));
+  sections.forEach(control => control.addEventListener('click', () => {
+    const name = control.dataset.panel;
+    setPanel(name);
+    if (!compact.matches) return;
+    setModes(false);
+    focusNear(name === 'play' ? surface : el(control.getAttribute('aria-controls')).querySelector('h2'));
+  }));
+  modesToggle.addEventListener('click', event => {
+    setModes(!modesOpen);
+    if (modesOpen && event.detail === 0) focusNear(sections.find(control => control.dataset.panel !== 'play'));
+  });
+  backToPrint.addEventListener('click', () => {
+    setModes(false);
+    setPanel('play');
+    focusNear(surface);
+  });
+  compact.addEventListener('change', placeToolbar);
+  placeToolbar();
   for (const name of ['sound', 'haptics']) {
     syncSetting(name);
     el(name).addEventListener('click', () => {

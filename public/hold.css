@@ -621,6 +621,8 @@ h1, .panel-title {
   text-decoration-color: currentColor;
 }
 
+.modes-toggle, #back-to-print { display: none; }
+
 a.tool:not([href]) {
   color: var(--quiet);
   text-decoration: none;
@@ -853,6 +855,52 @@ a.tool:not([href]) {
     align-items: baseline;
     gap: 2px 9px;
   }
+}
+
+@media (max-width: 799px) {
+  .masthead {
+    gap: 0 12px;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    padding-block: 4px 12px;
+  }
+
+  .wordmark, .sections button[data-panel="play"] { display: none; }
+
+  .modes-toggle, #back-to-print {
+    display: inline-flex;
+    gap: 8px;
+    justify-self: start;
+    color: var(--accent-dark);
+    text-decoration: none;
+  }
+
+  .modes-toggle::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+    translate: 0 -2px;
+    transition: rotate 140ms ease-out;
+  }
+
+  .modes-toggle[aria-expanded="true"]::after { rotate: 225deg; }
+  .preferences { grid-column: 2; grid-row: 1; }
+
+  .sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 12px;
+    padding-block-start: 4px;
+    border-top: 1px solid var(--line);
+  }
+
+  .sections button { text-align: start; font-size: .89rem; }
+  .sections button::after { inset-inline: 0; }
+  .panel-title:focus { outline: none; }
+  #back-to-print { margin-block-start: 5px; }
+  .library-panel { padding-block-start: 12px; }
 }
 
 @media (min-width: 800px) {

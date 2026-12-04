@@ -67,6 +67,7 @@ npx tgcloud migrate --dry-run
 - [Правила игры и исследование](docs/hold-to-print.md)
 - [Дизайн-система Hold to Print](docs/design-system.md) · [Визуальные референсы](docs/visual-references.md) · [Кадры до и после](docs/review/hold-to-print/README.md)
 - [Видео печати и проверка движения](docs/review/hold-motion/README.md)
+- [Мобильный первый экран и «Режимы»](docs/review/hold-first-screen/README.md)
 - [Тексты, аватар и баннер для Telegram](docs/telegram/README.md)
 - [Локальные прототипы механик и источники](prototype/README.md)
 - Классический «Валик» доступен по `/classic.html`. Старые веб-ссылки с `edition` и Telegram-приглашения с `p_` открывают классическую версию. [Механика исходного оттиска](docs/design.md) · [Дизайн-система классического «Валика»](docs/classic-design-system.md)
