@@ -31,6 +31,29 @@ export function openStore(path) {
         score INTEGER NOT NULL,
         created INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS ink_runs (
+        id TEXT PRIMARY KEY,
+        player INTEGER NOT NULL,
+        sheet TEXT NOT NULL,
+        ruleset INTEGER NOT NULL,
+        opened INTEGER NOT NULL,
+        challenge TEXT,
+        score INTEGER,
+        trace TEXT,
+        palette TEXT,
+        public_label TEXT,
+        completed INTEGER,
+        first_round INTEGER
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_ink_first ON ink_runs (player, first_round);
+      CREATE INDEX IF NOT EXISTS idx_ink_opened ON ink_runs (player, opened);
+      CREATE INDEX IF NOT EXISTS idx_ink_challenge ON ink_runs (challenge, completed);
+      CREATE INDEX IF NOT EXISTS idx_ink_rank ON ink_runs (sheet, ruleset, player, score, completed);
+      CREATE TABLE IF NOT EXISTS ink_invites (
+        code TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL UNIQUE,
+        created INTEGER NOT NULL
+      );
     `);
   } catch (error) {
     database.close();
@@ -38,6 +61,7 @@ export function openStore(path) {
   }
   return {
     get(sql, bindings) { return database.prepare(sql).get(bindings); },
+    all(sql, bindings) { return database.prepare(sql).all(bindings); },
     run(sql, bindings) { return { rows: database.prepare(sql).all(bindings) }; },
     close() { database.close(); }
   };

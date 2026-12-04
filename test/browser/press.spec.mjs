@@ -42,7 +42,7 @@ test('prints, exports, shares a seed and rematches in one click', async ({ page 
 });
 
 test('stops sampling while hidden and resumes only on demand', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/classic.html');
   await page.getByRole('button', { name: 'Начать печать' }).click();
   await expect(page.locator('#machine-state')).toHaveText('Прижми валик');
   await expect(page.getByRole('progressbar')).toHaveAccessibleName('Ход листа');
@@ -96,6 +96,7 @@ test('loads the Telegram edition, respects safe insets and uses the server compa
     } };
   }, { code });
   await page.goto('/');
+  await expect(page).toHaveURL(/\/classic\.html$/);
   await page.bringToFront();
   await expect(page.getByText('Один тираж на двоих')).toBeVisible();
   await expect(page.locator('#edition-code')).toHaveText('Лист AABB');
@@ -161,7 +162,7 @@ test('passes an invite between two signed players through the real Node endpoint
       if (new URL(request.url()).pathname === '/api/action') calls.push(request.postDataJSON());
     });
     await page.addInitScript((initData) => { window.Telegram = { WebApp: { initData } }; }, author);
-    await page.goto(base);
+    await page.goto(base + 'classic.html');
     await page.bringToFront();
     await expect(page.getByRole('button', { name: 'Начать печать' })).toBeEnabled();
     await press(page, 'pointerdown');

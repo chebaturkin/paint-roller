@@ -4,14 +4,20 @@ const launchFromTelegram = launchParams.has('tgWebAppVersion') || launchParams.h
 export const hasInvite = (code) => typeof code === 'string' && /^p_[a-f0-9]{24}$/.test(code);
 export const expectTelegramClient = launchFromTelegram || Boolean(window.Telegram?.WebApp?.initData);
 
-function loadClient() {
+function loadClient(onLateReady) {
   if (window.Telegram?.WebApp || !launchFromTelegram) return Promise.resolve(window.Telegram?.WebApp ?? null);
   return new Promise((resolve) => {
     const script = document.createElement('script');
-    const deadline = setTimeout(() => resolve(null), 4200);
+    let timedOut = false;
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      resolve(null);
+    }, 4200);
     function done() {
       clearTimeout(deadline);
-      resolve(window.Telegram?.WebApp ?? null);
+      const client = window.Telegram?.WebApp ?? null;
+      if (!timedOut) resolve(client);
+      else if (client) onLateReady?.();
     }
     script.src = 'https://telegram.org/js/telegram-web-app.js?65';
     script.addEventListener('load', done, { once: true });
@@ -20,8 +26,8 @@ function loadClient() {
   });
 }
 
-export async function connectTelegram() {
-  const client = await loadClient();
+export async function connectTelegram({ color = '#F7F5EF', lockVerticalSwipes = true, onLateReady } = {}) {
+  const client = await loadClient(onLateReady);
   if (!client || (!client.initData && !launchFromTelegram)) return null;
   const updateInsets = () => {
     for (const side of ['top', 'right', 'bottom', 'left']) {
@@ -35,9 +41,9 @@ export async function connectTelegram() {
   client.onEvent?.('contentSafeAreaChanged', updateInsets);
   client.ready?.();
   client.expand?.();
-  if (client.isVersionAtLeast?.('6.10')) client.setHeaderColor?.('#F7F5EF');
-  if (client.isVersionAtLeast?.('7.10')) client.setBottomBarColor?.('#F7F5EF');
-  if (client.isVersionAtLeast?.('7.7')) client.disableVerticalSwipes?.();
+  if (client.isVersionAtLeast?.('6.10')) client.setHeaderColor?.(color);
+  if (client.isVersionAtLeast?.('7.10')) client.setBottomBarColor?.(color);
+  if (lockVerticalSwipes && client.isVersionAtLeast?.('7.7')) client.disableVerticalSwipes?.();
   return client;
 }
 

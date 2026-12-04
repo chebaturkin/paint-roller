@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOT } from './tgcloud/lib/config.js';
+import { createImpressions } from './tgcloud/lib/impressions.js';
 import { createReferrals, PressError } from './tgcloud/lib/referrals.js';
 import { openStore } from './server/sqlite.mjs';
 import { serveStatic } from './server/static.mjs';
@@ -69,19 +70,29 @@ export function createValikServer({ token, databasePath = ':memory:', clock = Da
   if (typeof token !== 'string' || token.length === 0) throw new Error('Для запуска нужен TELEGRAM_BOT_TOKEN.');
   const authenticate = createTelegramAuth(token);
   const db = openStore(databasePath);
-  const handle = createReferrals(db, { clock, bot: BOT });
+  const referrals = createReferrals(db, { clock, bot: BOT });
+  const impressions = createImpressions(db, { clock, bot: BOT });
   const server = createServer({ headersTimeout: 15_000, requestTimeout: 15_000 }, async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
     try {
-      const { pathname } = new URL(request.url, 'http://localhost');
+      const { pathname, searchParams } = new URL(request.url, 'http://localhost');
       if (pathname === '/api/action') {
         if (request.method !== 'POST') return json(response, 405, { code: 'METHOD_NOT_ALLOWED' }, { Allow: 'POST' });
         const { initData, action, data = {} } = await readJson(request);
         const identity = authenticate(initData, clock());
         if (!identity) throw new RequestError(401, 'UNAUTHENTICATED');
         if (!objectBody(data)) throw new RequestError(400, 'INVALID_REQUEST');
+        const handle = typeof action === 'string' && action.startsWith('ink.') ? impressions : referrals;
         return json(response, 200, await handle({ ...data, action }, identity));
+      }
+      if (pathname === '/api/leaderboard') {
+        if (request.method !== 'GET') return json(response, 405, { code: 'METHOD_NOT_ALLOWED' }, { Allow: 'GET' });
+        return json(response, 200, await impressions({ action: 'ink.rank', sheet: searchParams.get('sheet') }));
+      }
+      if (pathname === '/api/today') {
+        if (request.method !== 'GET') return json(response, 405, { code: 'METHOD_NOT_ALLOWED' }, { Allow: 'GET' });
+        return json(response, 200, await impressions({ action: 'ink.today' }));
       }
       if (pathname === '/game/runtime.js' && ['GET', 'HEAD'].includes(request.method)) {
         response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -106,7 +117,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   });
   const port = Number(process.env.PORT ?? 4181);
   const host = process.env.HOST ?? '127.0.0.1';
-  server.listen(port, host, () => process.stdout.write(`Валик · порт ${server.address().port}\n`));
+  server.listen(port, host, () => process.stdout.write(`Hold to Print · порт ${server.address().port}\n`));
   process.once('SIGINT', () => server.close());
   process.once('SIGTERM', () => server.close());
 }

@@ -3,87 +3,152 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F7F5EF">
-  <meta name="description" content="Веди валик, держи метку и напечатай свой плакат.">
-  <title>Валик — аркада с печатным валиком</title>
+  <meta name="theme-color" content="#eee8d8">
+  <meta name="description" content="Три прижима, один лист. Напечатай свой оттиск и вызови друга на тот же лист.">
+  <title>Оттиск — Hold to Print</title>
   <link rel="icon" href="./assets/mark.png" type="image/png">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./game/app.js"></script>
+  <link rel="stylesheet" href="./hold.css">
+  <script type="module" src="./hold/app.js"></script>
 </head>
-<body data-state="ready">
-  <header class="top wrap">
-    <div class="brand" aria-label="Валик"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Валик<span class="brand-period">.</span></div>
-    <div class="top-end">
-      <button class="text-button" type="button" id="sound" aria-pressed="false" title="Звук выключен" aria-label="Звук"><span class="sound-icon" aria-hidden="true"></span></button>
+<body>
+  <header class="masthead wrap">
+    <div class="wordmark"><span class="wordmark-sign" aria-hidden="true"></span>Оттиск</div>
+    <nav class="sections" aria-label="Разделы игры">
+      <button type="button" data-panel="play" aria-controls="panel-play" aria-current="page">Лист</button>
+      <button type="button" data-panel="campaign" aria-controls="panel-campaign">Уровни</button>
+      <button type="button" data-panel="daily" aria-controls="panel-daily">Сегодня</button>
+      <button type="button" data-panel="rank" aria-controls="panel-rank">Рейтинг</button>
+      <button type="button" data-panel="collection" aria-controls="panel-collection">Краски</button>
+    </nav>
+    <div class="preferences">
+      <button type="button" class="icon-button" id="sound" aria-label="Звук" title="Звук" aria-pressed="false">
+        <span class="sound-symbol" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="icon-button" id="haptics" aria-label="Вибрация" title="Вибрация" aria-pressed="false">
+        <span class="haptics-symbol" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
-  <main class="layout wrap">
-    <section class="work" aria-label="Печатный станок">
-      <div class="work-top">
-        <p class="work-status"><span class="lamp" aria-hidden="true"></span><span id="machine-state">Станок готов</span></p>
-        <p class="edition-code" id="edition-code">Лист 0001</p>
+
+  <main class="wrap">
+    <section class="play-layout" id="panel-play" aria-labelledby="sheet-title">
+      <div class="sheet-heading">
+        <p class="folio" id="sheet-kicker">Кампания</p>
+        <h1 id="sheet-title">Три круга</h1>
+        <p class="sheet-description" id="sheet-description">Заполни контур за три прижима. Чем дольше держишь, тем шире расходится краска.</p>
       </div>
-      <div class="field" id="field">
-        <canvas id="press" tabindex="0" aria-label="Печатный станок. Веди валик по жёлтой метке. Стрелки перемещают валик, пробел прижимает его."></canvas>
-        <img id="impression" hidden alt="Напечатанный плакат">
-        <div class="pause-panel" id="pause-panel" hidden>
-          <strong>Пауза</strong>
-          <button type="button" class="pill pill-light" id="resume">Продолжить</button>
+
+      <div class="paper-bed">
+        <div id="paper">
+          <canvas id="surface" width="1000" height="1000" tabindex="0" aria-labelledby="paper-description">Печатный лист</canvas>
         </div>
+        <span class="registration" aria-hidden="true"></span>
+        <span class="registration" aria-hidden="true"></span>
       </div>
-      <div class="work-bottom">
-        <span aria-hidden="true">Ход листа</span>
-        <div class="timeline" id="progress" role="progressbar" aria-label="Ход листа" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
-        <span id="timer">0:12</span>
-      </div>
-    </section>
-    <div class="controls">
-      <section id="intro" class="intro" aria-labelledby="page-title">
-        <div class="intro-copy">
-          <div class="eyebrow" id="intro-label" hidden><span id="intro-tag">Один тираж на двоих</span></div>
-          <h1 id="page-title">Веди валик<br> за меткой<span>.</span></h1>
-          <p class="description" id="intro-text">Прижми валик. Через 12 секунд сможешь скачать оттиск.</p>
+      <p class="sr-only" id="paper-description">Печатный лист. Стрелки перемещают курсор. Удерживай пробел и отпусти его, чтобы поставить оттиск.</p>
+
+      <div class="run-meta">
+        <div class="run-meter">
+          <span id="press-count">0 из 3</span>
+          <progress id="press-progress" value="0" max="3" aria-label="Поставлено оттисков"></progress>
         </div>
-        <div class="intro-actions">
-          <button type="button" class="pill pill-main" id="start"><span>Начать печать</span><span class="arrow" aria-hidden="true">↗</span></button>
-          <div class="edition-picker" id="edition-picker" aria-label="Выбрать плакат">
-            <span class="picker-label">Плакат</span>
-            <div class="swatches" aria-label="Плакат">
-              <button type="button" class="swatch" data-edition="0" aria-label="Орбита" aria-pressed="true" title="Орбита"><span class="swatch-orbit"></span></button>
-              <button type="button" class="swatch" data-edition="1" aria-label="Сигнал" aria-pressed="false" title="Сигнал"><span class="swatch-signal"></span></button>
-              <button type="button" class="swatch" data-edition="2" aria-label="Прилив" aria-pressed="false" title="Прилив"><span class="swatch-tide"></span></button>
-            </div>
-            <strong id="edition-name">Орбита</strong>
+        <p id="best" class="best">Рекорд <span aria-label="пока нет">—</span></p>
+        <p id="input-status" class="input-status" role="status">Прижми в выбранной точке и отпусти.</p>
+      </div>
+
+      <section id="result" class="result" aria-labelledby="result-title" hidden>
+        <div class="result-heading">
+          <h2 id="result-title" class="folio" tabindex="-1">Оттиск готов</h2>
+          <p class="result-score"><strong id="score">0</strong><span>из 100</span></p>
+          <p id="medal" class="medal"></p>
+        </div>
+        <dl class="print-quality">
+          <div><dt>Покрытие</dt><dd id="coverage">0%</dd></div>
+          <div><dt>Чистота краёв</dt><dd id="clean">0%</dd></div>
+        </dl>
+        <p id="result-advice" class="result-advice"></p>
+        <p id="comparison" class="comparison" role="status" hidden></p>
+
+        <div class="actions">
+          <button type="button" id="retry" class="action action-primary">Повторить</button>
+          <button type="button" id="next-level" class="action">Следующий лист <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="result-tools">
+          <button type="button" id="analysis" class="tool" aria-controls="surface analysis-key" aria-pressed="false">Разбор</button>
+          <button type="button" id="replay" class="tool">Повтор хода</button>
+          <a id="save-png" class="tool" download="hold-to-print.png">Скачать PNG</a>
+          <button type="button" id="challenge" class="tool">Вызвать друга</button>
+        </div>
+
+        <div id="analysis-key" class="analysis-key" role="group" aria-label="Обозначения разбора">
+          <span class="key-miss">Пробелы</span>
+          <span class="key-spill">За контуром</span>
+        </div>
+
+        <p id="remote-status" class="quiet-status" role="status"></p>
+        <button type="button" id="retry-sync" class="tool" hidden>Отправить ещё раз</button>
+
+        <div id="share-panel" class="share-panel" hidden>
+          <label for="share-url">Ссылка на этот лист</label>
+          <div class="share-field">
+            <input id="share-url" type="url" readonly>
+            <button type="button" id="copy-share" class="action">Копировать</button>
+          </div>
+          <div class="result-tools">
+            <button type="button" id="send-share" class="tool">Отправить</button>
+            <button type="button" id="check-share" class="tool">Проверить ответ</button>
           </div>
         </div>
       </section>
-      <section id="play" class="play" hidden aria-labelledby="play-title">
-        <h2 id="play-title">Держи<br> метку<span>.</span></h2>
-        <p class="description">Прижимай валик и двигай влево или вправо вслед за жёлтой рамкой.</p>
-        <button type="button" class="pill pill-secondary" id="pause"><span>Пауза</span><span aria-hidden="true">Ⅱ</span></button>
-      </section>
-      <section id="result" class="result" hidden aria-labelledby="result-title">
-        <p class="eyebrow" id="result-label" hidden>Прижимай валик во время печати</p>
-        <h2 id="result-title" tabindex="-1">Оттиск<br> готов<span>.</span></h2>
-        <div id="rating" class="rating" role="group" aria-label="Оценка раунда"><strong id="score">0</strong><span>из 100</span></div>
-        <div class="quality-details"><span>Покрытие <b id="printed">0%</b></span><span>Чистота полей <b id="clean">0%</b></span></div>
-        <p class="comparison" id="comparison" hidden></p>
-        <button type="button" class="pill pill-main" id="rematch"><span>Повторить тираж</span><span class="arrow" aria-hidden="true">↻</span></button>
-        <div class="result-actions">
-          <button class="result-link" type="button" id="challenge"><span id="challenge-label">Поделиться демо</span> <span aria-hidden="true">↗</span></button>
-          <a class="result-link" id="download" download="valik.png">Скачать PNG <span aria-hidden="true">↓</span></a>
-          <button class="result-link" type="button" id="choose">Другой плакат</button>
+
+      <details class="manual" id="manual">
+        <summary>Другой способ печатать</summary>
+        <div class="manual-controls">
+          <label for="position-x">Слева направо</label>
+          <input id="position-x" type="range" min="0" max="1000" value="500">
+          <label for="position-y">Сверху вниз</label>
+          <input id="position-y" type="range" min="0" max="1000" value="500">
+          <label for="pressure">Длительность прижима</label>
+          <input id="pressure" type="range" min="0" max="1400" value="400">
+          <button type="button" id="manual-stamp" class="action">Поставить оттиск</button>
         </div>
-        <div class="share-panel" id="share-panel" hidden>
-          <label for="share-url" id="share-label">Ссылка на этот тираж</label>
-          <div><input id="share-url" type="url" readonly><button type="button" id="copy-share">Копировать</button></div>
-          <button type="button" class="result-link" id="send-share" hidden>Отправить</button>
-          <button type="button" class="result-link" id="check-share" hidden>Проверить ответ</button>
-        </div>
-      </section>
-    </div>
+      </details>
+    </section>
+
+    <section id="panel-campaign" class="library-panel" aria-labelledby="campaign-title" hidden>
+      <h2 class="panel-title" id="campaign-title">Уровни</h2>
+      <ol class="catalogue" id="campaign-list" role="list"></ol>
+    </section>
+
+    <section id="panel-daily" class="library-panel" aria-labelledby="daily-title" hidden>
+      <p class="folio" id="daily-date"></p>
+      <h2 class="panel-title" id="daily-title">Лист дня</h2>
+      <p class="panel-description" id="daily-description"></p>
+      <p id="daily-best" class="best"></p>
+      <div class="actions daily-actions">
+        <button type="button" id="daily-start" class="action action-primary">Печатать</button>
+        <button type="button" id="daily-rank" class="action">Рейтинг листа</button>
+      </div>
+    </section>
+
+    <section id="panel-rank" class="library-panel" aria-labelledby="rank-title" hidden>
+      <h2 class="panel-title" id="rank-title">Рейтинг</h2>
+      <div class="rank-filter">
+        <label for="rank-sheet">Лист</label>
+        <select id="rank-sheet"></select>
+      </div>
+      <p id="rank-status" class="quiet-status" role="status"></p>
+      <ol class="rank-list" id="rank-rows"></ol>
+    </section>
+
+    <section id="panel-collection" class="library-panel" aria-labelledby="collection-title" hidden>
+      <h2 class="panel-title" id="collection-title">Краски</h2>
+      <p id="collection-status" class="panel-description" role="status"></p>
+      <ul class="catalogue" id="palette-list" role="list"></ul>
+    </section>
   </main>
-  <footer class="footer wrap"><span class="footer-keyboard"><kbd>←</kbd><kbd>→</kbd> ведут валик <span aria-hidden="true">·</span> <kbd>Пробел</kbd> прижимает</span></footer>
-  <output id="notice" class="notice" aria-live="polite" hidden></output>
+
+  <p class="sr-only" id="announcement" role="status"></p>
+  <noscript><p class="notice wrap">Чтобы печатать, включи JavaScript.</p></noscript>
 </body>
 </html>

@@ -9,4 +9,4 @@ createServer((request, response) => {
   } catch {
     return response.writeHead(400).end();
   }
-}).listen(port, '127.0.0.1', () => process.stdout.write(`Валик http://127.0.0.1:${port}/\n`));
+}).listen(port, '127.0.0.1', () => process.stdout.write(`Hold to Print · http://127.0.0.1:${port}/\n`));

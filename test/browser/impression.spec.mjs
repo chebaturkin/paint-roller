@@ -1,0 +1,318 @@
+import { createHash } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { createValikServer } from '../../server.mjs';
+import { signedTelegram, TEST_TOKEN } from '../fixtures/sign-telegram.mjs';
+
+const precise = [[285, 340, 380], [695, 350, 460], [494, 690, 440]];
+const corners = [[10, 10, 450], [980, 35, 560], [950, 970, 610]];
+const campaign = [
+  precise,
+  [[280, 720, 297], [500, 500, 361], [720, 280, 438]],
+  [[320, 536, 414], [516, 469, 415], [696, 386, 466]],
+  [[495, 273, 306], [255, 642, 340], [743, 632, 406]],
+  [[303, 590, 454], [493, 371, 457], [699, 530, 432]],
+  [[240, 273, 430], [735, 304, 411], [622, 715, 761]]
+];
+
+async function state(page, phase, count) {
+  await expect(page.locator('#surface')).toHaveAttribute('data-phase', phase);
+  if (count != null) await expect(page.locator('#press-progress')).toHaveJSProperty('value', count);
+}
+
+async function pointer(page, type, x, y) {
+  await page.locator('#surface').evaluate((surface, point) => {
+    const box = surface.getBoundingClientRect();
+    surface.dispatchEvent(new PointerEvent(point.type, {
+      bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: 'touch',
+      button: 0, buttons: point.type === 'pointerdown' ? 1 : 0,
+      clientX: box.left + box.width * point.x / 1000, clientY: box.top + box.height * point.y / 1000
+    }));
+  }, { type, x, y });
+}
+
+async function manualPrint(page, locations) {
+  const manual = page.locator('#manual');
+  if (await manual.getAttribute('open') === null) await manual.locator('summary').click();
+  for (const [x, y, duration] of locations) {
+    await page.locator('#position-x').evaluate((input, value) => { input.value = value; }, x);
+    await page.locator('#position-y').evaluate((input, value) => { input.value = value; }, y);
+    await page.locator('#pressure').evaluate((input, value) => { input.value = value; }, duration);
+    await page.locator('#manual-stamp').click();
+  }
+  await state(page, 'result', 3);
+}
+
+async function pixels(page) {
+  return digest(await page.locator('#surface').evaluate(surface => surface.toDataURL('image/png')));
+}
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+test('three releases produce a saved print, replay the identical PNG and unlock the next level and ink', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Три круга' })).toBeVisible();
+  await expect(page.locator('#manual')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
+  await state(page, 'ready', 0);
+
+  const start = await pixels(page);
+  await pointer(page, 'pointerdown', ...precise[0]);
+  await state(page, 'holding', 0);
+  await page.clock.runFor(190);
+  expect(await pixels(page)).not.toBe(start);
+  await pointer(page, 'pointercancel', ...precise[0]);
+  await state(page, 'ready', 0);
+  expect(await pixels(page)).toBe(start);
+
+  for (const [index, [x, y, duration]] of precise.entries()) {
+    await pointer(page, 'pointerdown', x, y);
+    await page.clock.runFor(duration);
+    await pointer(page, 'pointerup', x, y);
+    await state(page, index === 2 ? 'result' : 'ready', index + 1);
+  }
+  await expect(page.locator('#medal')).toHaveText('Золото');
+  const png = await page.locator('#save-png').getAttribute('href');
+  expect(Buffer.from(png.split(',')[1], 'base64').subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(await pixels(page)).toBe(digest(png));
+  await page.getByRole('button', { name: 'Разбор', exact: true }).click();
+  expect(await pixels(page)).not.toBe(digest(png));
+  expect(digest(await page.locator('#save-png').getAttribute('href'))).toBe(digest(png));
+  await page.getByRole('button', { name: 'Разбор', exact: true }).click();
+  await page.getByRole('button', { name: 'Повтор хода' }).click();
+  await state(page, 'replay');
+  expect(await pixels(page)).not.toBe(digest(png));
+  await page.getByRole('button', { name: 'Следующий прижим' }).click();
+  await page.getByRole('button', { name: 'Следующий прижим' }).click();
+  expect(await pixels(page)).toBe(digest(png));
+
+  await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+  await expect(page.locator('[data-level=l2]')).toBeEnabled();
+  await expect(page.locator('[data-level=l3]')).toBeDisabled();
+  await page.getByRole('button', { name: 'Краски', exact: true }).click();
+  await expect(page.locator('[data-palette=vermilion]')).toBeEnabled();
+  await expect(page.locator('[data-palette=ochre]')).toBeDisabled();
+  await page.locator('[data-palette=vermilion]').click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Ступени' })).toBeVisible();
+  await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+  await page.getByRole('button', { name: 'Последний оттиск' }).click();
+  expect(digest(await page.locator('#save-png').getAttribute('href'))).toBe(digest(png));
+  await expect(page.locator('#result-title')).toHaveText('Сохранённый оттиск');
+  expect(errors).toEqual([]);
+});
+
+test('keyboard positioning, daily leaf and the shareable offline challenge point at one print', async ({ page }) => {
+  await page.goto('/');
+  const surface = page.locator('#surface');
+  await surface.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#input-status')).toContainText('52% слева');
+  await page.keyboard.down('Space');
+  await state(page, 'holding', 0);
+  await page.keyboard.up('Space');
+  await state(page, 'ready', 1);
+
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  const day = await page.locator('#daily-title').innerText();
+  await page.getByRole('button', { name: 'Печатать', exact: true }).click();
+  await expect(page.locator('#sheet-kicker')).toContainText('Лист дня');
+  const title = await page.locator('#sheet-title').innerText();
+  await manualPrint(page, precise);
+  await page.getByRole('button', { name: 'Вызвать друга' }).click();
+  await expect(page.locator('#share-url')).toHaveValue(/\?print=/);
+  const link = new URL(await page.locator('#share-url').inputValue());
+  expect(link.searchParams.get('print')).toBeTruthy();
+  expect(link.searchParams.has('score')).toBe(false);
+  await page.goto(link.href);
+  await expect(page.locator('#sheet-title')).toHaveText(title);
+  await expect(page.locator('#sheet-kicker')).toContainText('Веб-вызов');
+  await state(page, 'ready', 0);
+  await manualPrint(page, corners);
+  await expect(page.locator('#comparison')).toContainText('Веб-вызов');
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await expect(page.locator('#daily-title')).toHaveText(day);
+});
+
+test('all six campaign sheets can be finished in sequence and unlock every ink', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  for (const [index, points] of campaign.entries()) {
+    await expect(page.locator('#sheet-kicker')).toHaveText(`Лист ${index + 1} из 6`);
+    await manualPrint(page, points);
+    await expect(page.locator('#medal')).toHaveText('Золото');
+    if (index < campaign.length - 1) await page.locator('#next-level').click();
+  }
+  await expect(page.locator('#next-level')).toBeHidden();
+  await page.getByRole('button', { name: 'Краски', exact: true }).click();
+  await expect(page.locator('#collection-status')).toContainText('18 из 18');
+  await expect(page.locator('[data-palette=ochre]')).toBeEnabled();
+});
+
+test('timed replay grows the same stamps and returns to the saved composition', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.clock.install();
+  await page.goto('/');
+  await manualPrint(page, precise);
+  const png = await page.locator('#save-png').getAttribute('href');
+  await page.getByRole('button', { name: 'Повтор хода' }).click();
+  await state(page, 'replay');
+  await page.clock.runFor(250);
+  expect(await pixels(page)).not.toBe(digest(png));
+  await page.clock.runFor(4000);
+  await state(page, 'result');
+  expect(await pixels(page)).toBe(digest(png));
+});
+
+test('a later daily print in a second tab keeps the campaign medal already saved by the first', async ({ page }) => {
+  const second = await page.context().newPage();
+  try {
+    await page.goto('/');
+    await second.goto('/');
+    await manualPrint(page, precise);
+    await second.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    await second.getByRole('button', { name: 'Печатать', exact: true }).click();
+    await manualPrint(second, corners);
+    await second.reload();
+    await second.getByRole('button', { name: 'Уровни', exact: true }).click();
+    await expect(second.locator('[data-level=l2]')).toBeEnabled();
+    await second.getByRole('button', { name: 'Сегодня', exact: true }).click();
+    await expect(second.locator('#daily-best')).toContainText('из 100');
+  } finally {
+    await second.close();
+  }
+});
+
+test('a daily screen left open switches to the new sheet when play starts after midnight UTC', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-03-30T23:59:30Z') });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Сегодня', exact: true }).click();
+  await expect(page.locator('#daily-date')).toContainText('30 марта');
+  await page.clock.setSystemTime(new Date('2026-03-31T00:00:10Z'));
+  await page.getByRole('button', { name: 'Печатать', exact: true }).click();
+  await expect(page.locator('#sheet-kicker')).toContainText('31 марта');
+});
+
+async function ensureLocalServer() {
+  const server = createValikServer({ token: TEST_TOKEN });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { server, url: `http://127.0.0.1:${server.address().port}/` };
+}
+
+async function telegramContext(page, player, start, bridge) {
+  if (bridge) {
+    await page.route('**/game/runtime.js', route => route.fulfill({
+      contentType: 'text/javascript', body: "export const transport = 'serverless';"
+    }));
+  }
+  await page.addInitScript(({ initData, start }) => {
+    const events = {};
+    window.printFixture = { calls: [], events };
+    window.Telegram = { WebApp: {
+      initData, initDataUnsafe: { start_param: start },
+      safeAreaInset: { top: 14, left: 3, right: 3, bottom: 8 },
+      contentSafeAreaInset: { top: 20, left: 0, right: 0, bottom: 21 },
+      onEvent(name, action) { events[name] = action; },
+      Serverless: {
+        async call(name, input, callback) {
+          window.printFixture.calls.push({ name, input });
+          const { action, ...data } = input;
+          const response = await fetch('/api/action', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ initData, action, data })
+          });
+          const body = await response.json();
+          if (response.ok) callback(null, body);
+          else callback({ parameters: { code: body.code } });
+        }
+      }
+    } };
+  }, { initData: signedTelegram(player, { start }), start });
+}
+
+test('a signed invite fixes the sheet, records a friend response and ranks both results', async ({ page, browser }) => {
+  const { server, url } = await ensureLocalServer();
+  const friendContext = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  try {
+    await telegramContext(page, 8301);
+    await page.goto(url);
+    await expect(page.locator('html')).toHaveCSS('--telegram-top', '34px');
+    await manualPrint(page, precise);
+    await expect(page.locator('#remote-status')).toContainText('принят в рейтинг');
+    await page.getByRole('button', { name: 'Вызвать друга' }).click();
+    await expect(page.locator('#share-url')).toHaveValue(/^https:\/\/t\.me\/PaintRollerBot\?startapp=h_/);
+    const link = new URL(await page.locator('#share-url').inputValue());
+    const code = link.searchParams.get('startapp');
+    expect(code).toMatch(/^h_[a-f0-9]{24}$/);
+    expect(link.pathname).toBe('/PaintRollerBot');
+
+    const friend = await friendContext.newPage();
+    await telegramContext(friend, 8302, code, true);
+    await friend.goto(url);
+    await expect(friend.locator('#sheet-kicker')).toContainText('Вызов друга');
+    await expect(friend.locator('#sheet-title')).toHaveText('Три круга');
+    await manualPrint(friend, corners);
+    await expect(friend.locator('#comparison')).toContainText('Вызов подтверждён');
+    await expect(friend.locator('#remote-status')).toContainText('принят в рейтинг');
+    const calls = await friend.evaluate(() => window.printFixture.calls);
+    expect(calls.map(call => call.input.action)).toEqual(['ink.lookup', 'ink.open', 'ink.finish']);
+    expect(calls.every(call => call.name === 'press')).toBe(true);
+
+    await page.getByRole('button', { name: 'Проверить ответ' }).click();
+    await expect(page.locator('#comparison')).toContainText('лучший ответ друга');
+    await page.getByRole('button', { name: 'Рейтинг', exact: true }).click();
+    await expect(page.locator('#rank-rows li')).toHaveCount(2);
+    await expect(page.locator('#rank-status')).toContainText('Твой подтверждённый рекорд');
+    const publicResponse = await fetch(url + 'api/leaderboard?sheet=l1');
+    expect(publicResponse.ok).toBe(true);
+    const publicRank = await publicResponse.json();
+    expect(publicRank.entries.map(row => row.score)).toEqual([97, 0]);
+    expect(publicRank.entries.every(row => !('own' in row) && /^Печатник [0-9A-F]{6}$/u.test(row.label))).toBe(true);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Уровни', exact: true }).click();
+    await page.getByRole('button', { name: 'Последний оттиск' }).click();
+    await page.getByRole('button', { name: 'Вызвать друга' }).click();
+    await expect(page.locator('#share-url')).toHaveValue(link.href);
+    await page.getByRole('button', { name: 'Проверить ответ' }).click();
+    await expect(page.locator('#comparison')).toContainText('лучший ответ друга');
+  } finally {
+    await friendContext.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('a print finished before Telegram loads can retry an interrupted ticket request', async ({ page }) => {
+  const { server, url } = await ensureLocalServer();
+  let releaseScript;
+  const scriptReady = new Promise(resolve => { releaseScript = resolve; });
+  let openRequests = 0;
+  try {
+    await page.route('https://telegram.org/js/**', async route => {
+      await scriptReady;
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: `window.Telegram = { WebApp: { initData: ${JSON.stringify(signedTelegram(8303))} } };`
+      });
+    });
+    await page.route('**/api/action', async route => {
+      if (route.request().postDataJSON().action === 'ink.open' && ++openRequests === 1) {
+        await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+      } else await route.continue();
+    });
+    await page.clock.install();
+    await page.goto(url + '#tgWebAppVersion=8.0', { waitUntil: 'domcontentloaded' });
+    await manualPrint(page, precise);
+    await page.clock.fastForward(4300);
+    releaseScript();
+    await expect(page.getByRole('button', { name: 'Отправить ещё раз' })).toBeVisible();
+    await page.getByRole('button', { name: 'Отправить ещё раз' }).click();
+    await expect(page.locator('#remote-status')).toContainText('принят в рейтинг');
+    expect(openRequests).toBe(2);
+  } finally {
+    releaseScript();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
