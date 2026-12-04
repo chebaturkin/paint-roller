@@ -65,6 +65,7 @@ npx tgcloud migrate --dry-run
 ## Материалы проекта
 
 - [Дизайн, движение, правила и исследование](docs/hold-to-print.md)
+- [Тексты, аватар и баннер для Telegram](docs/telegram/README.md)
 - [Локальные прототипы механик и источники](prototype/README.md)
 - Классический «Валик» доступен по `/classic.html`. Старые веб-ссылки с `edition` и Telegram-приглашения с `p_` открывают классическую версию. [Механика исходного оттиска](docs/design.md) · [Исходная дизайн-система](docs/design-system.md)
 
